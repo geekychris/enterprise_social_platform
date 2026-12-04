@@ -48,10 +48,12 @@ spring:
 
 social:
   jwt:
-    secret: a-long-random-secret-key-for-development-only-change-in-production-please
+    # Required: set SOCIAL_JWT_SECRET (>= 32 bytes). No default; startup fails if unset or short.
+    secret: ${SOCIAL_JWT_SECRET}
     expiration-ms: 86400000
   auth:
-    debug-bypass: true
+    # Off by default. Enabled only by the `dev` profile (application-dev.yml).
+    debug-bypass: ${SOCIAL_AUTH_DEBUG_BYPASS:false}
   aoee:
     host: localhost
     port: 50051

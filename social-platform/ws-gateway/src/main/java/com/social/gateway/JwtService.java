@@ -22,6 +22,10 @@ public class JwtService {
     private final SecretKey key;
 
     public JwtService(@Value("${gateway.jwt.secret}") String secret) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "gateway.jwt.secret (SOCIAL_JWT_SECRET) must be set to at least 32 bytes");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 

@@ -11,7 +11,7 @@ You can login via:
 
 ### Debug Mode
 
-Debug mode is enabled by default in development (`social.auth.debug-bypass: true` in application.yml). When active:
+Debug mode is enabled only with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`, which sets `social.auth.debug-bypass: true`; `SOCIAL_JWT_SECRET` must also be set). When active:
 - The login page shows a "Debug Mode" toggle
 - Enter any valid user ID to instantly log in as that user
 - A yellow "DEBUG" badge appears next to your name in the header

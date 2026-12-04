@@ -113,9 +113,16 @@ kubectl -n worksphere scale deployment/frontend --replicas=3
 
 ## Secrets
 
-Update `k8s/secrets.yaml` before deploying to production:
+Real secrets are not committed. Create `k8s/secrets.yaml` (gitignored) from the template before deploying:
+
+```bash
+cp k8s/secrets.example.yaml k8s/secrets.yaml   # then replace the REPLACE_ME placeholders
+```
+
 - `postgres-password`: Strong random password
-- `jwt-secret`: Random 256-bit string for JWT signing
+- `jwt-secret`: Random string of at least 32 bytes for JWT signing (the apps refuse to start otherwise)
+
+For local runs set `SOCIAL_JWT_SECRET` in the environment; use `SPRING_PROFILES_ACTIVE=dev` to enable the debug auth header (never in production).
 
 ## Teardown
 

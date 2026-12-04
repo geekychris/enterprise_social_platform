@@ -82,7 +82,7 @@ spec:
             - name: SOCIAL_MEDIA_UPLOAD_DIR
               value: "/data/uploads"
             - name: SOCIAL_AUTH_DEBUG_BYPASS
-              value: "true"
+              value: "false"
             - name: SOCIAL_JWT_SECRET
               valueFrom:
                 secretKeyRef:

@@ -14,11 +14,17 @@ import java.util.Date;
 @Component
 public class JwtUtil {
 
+    static final int MIN_SECRET_BYTES = 32;
+
     private final SecretKey key;
     private final long expirationMs;
 
     public JwtUtil(@Value("${social.jwt.secret}") String secret,
                    @Value("${social.jwt.expiration-ms}") long expirationMs) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "social.jwt.secret (SOCIAL_JWT_SECRET) must be set to at least " + MIN_SECRET_BYTES + " bytes");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }
