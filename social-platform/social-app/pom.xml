@@ -125,13 +125,6 @@
             <artifactId>spring-kafka</artifactId>
         </dependency>
 
-        <!-- Structured Logging -->
-        <dependency>
-            <groupId>com.logging</groupId>
-            <artifactId>structured-logging-core</artifactId>
-            <version>1.1.0</version>
-        </dependency>
-
         <!-- Caffeine cache (in-process) -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>

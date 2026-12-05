@@ -1,0 +1,5 @@
+stack: spring-boot-postgres
+commands:
+  verify: cd social-platform && mvn -B -ntp -Dmaven.repo.local="$PWD/../.mvn-repo" -Dtest='!ApiIntegrationTest,!MultiTenantIntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false verify
+environment:
+  env: {TZ: UTC}
