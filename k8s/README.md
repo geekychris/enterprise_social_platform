@@ -31,7 +31,37 @@ cd ../social-platform
 docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
 ```
 
-## Deploy
+## Deploying to the mp cluster (https://esp.hitorro.com)
+
+`./k8s/deploy.sh` above is the **local-only** path (docker.io images, `imagePullPolicy` was Never). The mp cluster
+(microk8s, registry `localhost:32000`) uses three scripts, run on mp2 in this order. The manifests carry
+`localhost:32000/worksphere/<name>:GIT_SHA`; `deploy-mp.sh` substitutes the real tag. Nothing is deployed as `:latest`.
+
+1. **Register** (once, or `--rotate` to replace the secret):
+   `ACCESS_ADMIN_TOKEN=... scripts/register-access-app.sh [--dry-run] [--rotate]`
+   Registers client `enterprise-social` in the Access console (roles `member`, `admin`, PKCE, redirect URI
+   `https://esp.hitorro.com/login/oauth2/code/hitorro`). The client secret is generated locally and written only to
+   Secret `worksphere-secrets` (keys `oidc-issuer-uri`, `oidc-client-id`, `oidc-client-secret`); Access receives its
+   SHA-256. Other keys in the Secret (`postgres-password`, `jwt-secret`) are left alone, and the Secret must exist first.
+   The Access admin API path (`PUT $ACCESS_URL/api/admin/clients/enterprise-social`) and body are written from the
+   ticket, not from Procure's `register-access-app.sh` (not available when this was written): compare them before first use.
+2. **Build**: `scripts/build-images-mp.sh` builds social-app, frontend and ws-gateway, tags them with the 12-char git sha
+   of HEAD, pushes them, and prints the tag. It refuses a dirty tree.
+3. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry and the Secret keys exist, applies
+   social-app, ws-gateway, frontend and the ingress (the uploads PV/PVC are skipped), then waits for the rollouts.
+
+**Rollback**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are still in the registry but are not
+OIDC-aware; rolling back to them also brings back the old auth.
+
+**Ingress**: `esp.hitorro.com` stays on the mp cluster's microk8s ingress (`ingressClassName: public`), not the cloud-stack
+proxy. The app does its own OIDC sign-in, so `exposure: login` would add a second gate. This is the default pending
+confirmation from Chris; the scripts do not depend on it. The ingress has no TLS block: mirror the live ingress
+(`kubectl -n worksphere get ingress worksphere-ingress -o yaml`) if TLS is terminated there.
+
+Tests (no cluster needed): `python3 scripts/tests/test_k8s_manifests.py`, `bash scripts/tests/test_register_access_app.sh`,
+`bash scripts/tests/test_build_deploy.sh`.
+
+## Deploy (local)
 
 ```bash
 # Default: uses ~/data/worksphere

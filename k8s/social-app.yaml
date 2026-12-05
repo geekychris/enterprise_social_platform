@@ -53,8 +53,8 @@ spec:
     spec:
       containers:
         - name: social-app
-          image: docker.io/worksphere/social-app:latest
-          imagePullPolicy: Never
+          image: localhost:32000/worksphere/social-app:GIT_SHA
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
           env:

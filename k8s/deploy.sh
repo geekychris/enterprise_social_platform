@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# LOCAL-ONLY (docker.io images, no registry). For the mp cluster use scripts/build-images-mp.sh + scripts/deploy-mp.sh (see k8s/README.md).
 set -euo pipefail
 
 WORKSPHERE_DATA_DIR="${WORKSPHERE_DATA_DIR:-$HOME/data/worksphere}"
