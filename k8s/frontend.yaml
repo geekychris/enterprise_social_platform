@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: docker.io/worksphere/frontend:latest
-          imagePullPolicy: Never
+          image: localhost:32000/worksphere/frontend:GIT_SHA
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
           resources:

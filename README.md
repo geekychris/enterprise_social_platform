@@ -104,7 +104,7 @@ Browser (React SPA)
 | Database | PostgreSQL 16 (Flyway migrations, partitioned tables) |
 | Search | OpenSearch 2.12 (with DB LIKE fallback) |
 | Graph Cache | [AOEE](https://github.com/geekychris/AOEE_Attribute_object_enterprise_edition) — Rust gRPC server with Spring Boot REST proxy |
-| Auth | JWT (HMAC-SHA256, 24h expiry) + debug header mode |
+| Auth | OIDC sign-in (auth.hitorro.com) → app JWT (HMAC-SHA256, 24h expiry); `local-auth` dev profile only for passwords |
 
 ### AOEE — Social Graph Cache
 
@@ -163,7 +163,10 @@ This will:
 | GraphiQL | http://localhost:8080/graphiql |
 | OpenSearch | http://localhost:9200 |
 
-### Debug Login
+### Debug Login (local-auth profile only)
+
+Only with `SPRING_PROFILES_ACTIVE=local-auth` (default in `start.sh`). Deployed environments use OIDC sign-in, see below.
+
 
 On the login page, enable "Debug Mode" and enter any user ID to log in without a password. The first user in the test dataset is `72057594037927937`.
 
@@ -174,6 +177,62 @@ On the login page, enable "Debug Mode" and enter any user ID to log in without a
 ```
 
 ---
+
+## OIDC sign-in (shared login at auth.hitorro.com)
+
+WorkSphere signs people in through the site's OIDC provider (the Access console at `https://auth.hitorro.com`).
+There is no local password login in the default profile and no debug bypass.
+
+### Why a server-side client + the app's own JWT (not a resource server)
+`ws-gateway`, the WebSocket handshake, GraphQL and the SPA all already trust the app's own HS256 JWT whose subject is
+the numeric local user id. Acting as an OIDC *client* (Spring Security `oauth2Login`, authorization code + PKCE) keeps
+the client secret server-side, makes the callback the single place provider tokens are handled, and leaves every
+downstream service unchanged. Validating provider tokens as a resource server would instead need a browser OIDC/PKCE
+client with refresh, provider JWKS in every service, and a `sub` to user-id lookup on every request.
+
+### Flow
+1. The SPA login page's **Sign in with Hitorro** button sends the browser to `/oauth2/authorization/hitorro`.
+2. The backend redirects to the provider (PKCE S256, state, nonce); the person signs in there.
+3. The provider redirects to `https://<host>/login/oauth2/code/hitorro`; the backend exchanges the code and validates the ID token.
+4. Roles are read from the role claim. `admin` → administrator, `member` → regular user, **neither → refused**
+   (redirect to `/login?error=access_denied`, no local user, no token).
+5. The local profile is created on first login (username from `preferred_username`, email, display name from `name`) and linked
+   by issuer + `sub` (`users.oidc_issuer/oidc_subject`). An existing account is linked only by a **verified** email. `is_admin` is re-synced on every login.
+6. The backend mints the app JWT and redirects to `/auth/callback#token=...` (URL fragment, so it stays out of server logs); the SPA stores it.
+
+### Register the client in the Access console
+Create an OIDC client with:
+- Client type: confidential (client secret), authorization code flow, PKCE enabled
+- Redirect URI: `https://<your-host>/login/oauth2/code/hitorro` (exact; the backend builds it from `X-Forwarded-*`, so the ingress must forward them)
+- Scopes: `openid profile email` plus whatever releases the role claim
+- Roles: `member`, `admin` — grant them to people; a person with neither cannot sign in
+- Make sure `email_verified` and `preferred_username` are released
+
+### Environment
+| Variable | Required | Meaning |
+|---|---|---|
+| `OIDC_ISSUER_URI` | yes | Issuer, e.g. `https://auth.hitorro.com` (discovery at `/.well-known/openid-configuration`; fetched at startup) |
+| `OIDC_CLIENT_ID` | yes | Client id from the Access console |
+| `OIDC_CLIENT_SECRET` | yes | Client secret (k8s Secret `worksphere-access-oidc`, key `client-secret`, made by `scripts/register-access-app.sh`) |
+| `OIDC_ROLE_CLAIM` | no (`roles`) | Claim holding roles: array, space/comma string, or dotted path (`realm_access.roles`) |
+| `OIDC_SCOPES` | no (`openid,profile,email`) | Comma-separated scopes requested. Add the scope that releases the role claim if the provider needs one (otherwise every login is refused) |
+| `OIDC_MEMBER_ROLE` / `OIDC_ADMIN_ROLE` | no (`member` / `admin`) | Role names |
+| `SOCIAL_JWT_SECRET` | yes | Signs the app JWT (>= 32 bytes) |
+
+There are deliberately **no defaults** for the issuer or client: the app refuses to start without them. The default
+role claim name `roles` is an assumption (cloud-stack `docs/ACCESS.md` was not available when this was written): confirm it
+in the console and set `OIDC_ROLE_CLAIM` if different.
+
+### Sessions and replicas
+The authorization handshake (state, PKCE verifier, nonce) is kept in the HTTP session for the few seconds of the redirect round trip, so with more than one `social-app` replica the ingress needs sticky sessions (k8s runs `replicas: 1` today). After the callback the session is invalidated; the API stays stateless (app JWT).
+
+### Local development
+`SPRING_PROFILES_ACTIVE=local-auth` turns the OIDC client off and re-enables username/password login,
+registration, invite redemption and the `X-Debug-User-Id` header (`start.sh` uses it; so do `scripts/test-rest-api.sh` and other scripts calling `/api/auth/login`, which need a backend started with this profile). Never use it in a deployed environment.
+
+### Not covered
+Single logout / RP-initiated logout (logout only drops the app JWT), refresh/silent renewal (app JWT keeps its 24h expiry),
+carrying the selected tenant through the provider round trip (the callback uses the default tenant).
 
 ## Build
 

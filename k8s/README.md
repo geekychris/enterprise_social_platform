@@ -31,7 +31,48 @@ cd ../social-platform
 docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
 ```
 
-## Deploy
+## Deploying to the mp cluster (https://esp.hitorro.com)
+
+`./k8s/deploy.sh` above is the **local-only** path (docker.io images, `imagePullPolicy` was Never). The mp cluster
+(microk8s, registry `localhost:32000`) uses three scripts, run on mp2 in this order. The manifests carry
+`localhost:32000/worksphere/<name>:GIT_SHA`; `deploy-mp.sh` substitutes the real tag. Nothing is deployed as `:latest`.
+
+1. **Register** (once; rerun to update roles or redirect URIs):
+   `CLOUD_STACK_DIR=~/src/cloud-stack scripts/register-access-app.sh [--render]`
+   Modelled on Procure's `scripts/register-access-app.sh` and uses the same cloud-stack library (`deploy/lib/oidc.sh`,
+   `PUT /v1/access/apps/enterprise-social` through the cloud-stack api pod over ssh; settings from
+   `deploy/sites/home.env`). It registers client `enterprise-social` (roles `member`, `admin`, confidential, redirect URI
+   `https://esp.hitorro.com/login/oauth2/code/hitorro`) and makes the client secret in this cluster as Secret
+   `worksphere/worksphere-access-oidc` (key `client-secret`, never printed); Access receives only its SHA-256.
+   `--render` prints the registration and contacts nothing. To rotate: delete that Secret, rerun, restart social-app.
+   social-app takes the issuer (`https://auth.hitorro.com`) and client id from its manifest and the secret from that Secret.
+2. **Build**: `scripts/build-images-mp.sh` builds social-app, frontend and ws-gateway, tags them with the 12-char git sha
+   of HEAD, pushes them, and prints the tag. It refuses a dirty tree.
+3. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry and the Secrets have their keys, applies
+   social-app, ws-gateway, frontend and the ingress (the uploads PV/PVC are skipped), then waits for the rollouts.
+
+**Scope**: only social-app, frontend and ws-gateway (plus the ingress) are sha-tagged and deployed by `deploy-mp.sh`.
+aoee, datagen, support-bot, slash-commands and spark-consumer still reference `:latest` and are not touched by the
+script; they keep running as deployed until they get the same treatment.
+
+**Pod-to-issuer reachability (verify on first deploy)**: social-app fetches OIDC discovery from
+`https://auth.hitorro.com` at startup. If pods cannot resolve or reach it (the site env routes it via the proxy IP),
+social-app crash-loops: check `kubectl -n worksphere logs deploy/social-app`, then add a `hostAliases` entry or a
+back-channel setting to `social-app.yaml`.
+
+**Rollback**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are still in the registry but are not
+OIDC-aware; rolling back to them also brings back the old auth.
+
+**Ingress**: `esp.hitorro.com` stays on the mp cluster's microk8s ingress (`ingressClassName: public`), not the cloud-stack
+proxy. The app does its own OIDC sign-in, so `exposure: login` would add a second gate. This is the default pending
+confirmation from Chris; the scripts do not depend on it. The ingress has no TLS block. `deploy-mp.sh` refuses to
+apply it over a live ingress that has one (`ALLOW_TLS_DROP=1` overrides): copy the `tls:` block from
+`kubectl -n worksphere get ingress worksphere-ingress -o yaml` into `k8s/ingress.yaml` first.
+
+Tests (no cluster needed): `python3 scripts/tests/test_k8s_manifests.py`, `bash scripts/tests/test_register_access_app.sh`,
+`bash scripts/tests/test_build_deploy.sh`.
+
+## Deploy (local)
 
 ```bash
 # Default: uses ~/data/worksphere
@@ -122,7 +163,11 @@ cp k8s/secrets.example.yaml k8s/secrets.yaml   # then replace the REPLACE_ME pla
 - `postgres-password`: Strong random password
 - `jwt-secret`: Random string of at least 32 bytes for JWT signing (the apps refuse to start otherwise)
 
-For local runs set `SOCIAL_JWT_SECRET` in the environment; use `SPRING_PROFILES_ACTIVE=dev` to enable the debug auth header (never in production).
+- OIDC client secret: not in `worksphere-secrets`. `scripts/register-access-app.sh` makes Secret `worksphere-access-oidc` (key `client-secret`). Run it **before** rolling out: social-app fails to start without it, on purpose.
+
+Client registration: confidential client, authorization code + PKCE, redirect URI `https://<host>/login/oauth2/code/hitorro`, scopes `openid profile email`, roles `member` and `admin`. The ingress/frontend route `/oauth2` and `/login/oauth2` to social-app and must forward `X-Forwarded-Proto/Host`. Full walkthrough, env var table and design rationale: root `README.md`, section "OIDC sign-in".
+
+For local runs set `SOCIAL_JWT_SECRET` in the environment; use `SPRING_PROFILES_ACTIVE=local-auth` for local password login and the debug auth header (never in production).
 
 ## Teardown
 
