@@ -213,7 +213,7 @@ Create an OIDC client with:
 |---|---|---|
 | `OIDC_ISSUER_URI` | yes | Issuer, e.g. `https://auth.hitorro.com` (discovery at `/.well-known/openid-configuration`; fetched at startup) |
 | `OIDC_CLIENT_ID` | yes | Client id from the Access console |
-| `OIDC_CLIENT_SECRET` | yes | Client secret (k8s Secret `worksphere-secrets`, keys `oidc-issuer-uri`, `oidc-client-id`, `oidc-client-secret`) |
+| `OIDC_CLIENT_SECRET` | yes | Client secret (k8s Secret `worksphere-access-oidc`, key `client-secret`, made by `scripts/register-access-app.sh`) |
 | `OIDC_ROLE_CLAIM` | no (`roles`) | Claim holding roles: array, space/comma string, or dotted path (`realm_access.roles`) |
 | `OIDC_SCOPES` | no (`openid,profile,email`) | Comma-separated scopes requested. Add the scope that releases the role claim if the provider needs one (otherwise every login is refused) |
 | `OIDC_MEMBER_ROLE` / `OIDC_ADMIN_ROLE` | no (`member` / `admin`) | Role names |
