@@ -46,6 +46,15 @@ class Manifests(unittest.TestCase):
             self.assertRegex(t, rf"path:\s*{re.escape(p)}\s*\n", p)
         self.assertRegex(t, r"path:\s*/\s*\n\s*pathType: Prefix\n\s*backend:\n\s*service:\n\s*name: frontend")
 
+    def test_deploy_guards_live_tls(self):
+        t = (K8S.parent / "scripts" / "deploy-mp.sh").read_text()
+        self.assertIn("spec.tls", t)
+        self.assertIn("ALLOW_TLS_DROP", t)
+
+    def test_deploy_pv_filter_matches_pvc_exactly(self):
+        t = (K8S.parent / "scripts" / "deploy-mp.sh").read_text()
+        self.assertIn("PersistentVolume(Claim)?", t)
+
 
 if __name__ == "__main__":
     unittest.main()

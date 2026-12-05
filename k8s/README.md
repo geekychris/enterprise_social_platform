@@ -51,6 +51,15 @@ docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
 3. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry and the Secrets have their keys, applies
    social-app, ws-gateway, frontend and the ingress (the uploads PV/PVC are skipped), then waits for the rollouts.
 
+**Scope**: only social-app, frontend and ws-gateway (plus the ingress) are sha-tagged and deployed by `deploy-mp.sh`.
+aoee, datagen, support-bot, slash-commands and spark-consumer still reference `:latest` and are not touched by the
+script; they keep running as deployed until they get the same treatment.
+
+**Pod-to-issuer reachability (verify on first deploy)**: social-app fetches OIDC discovery from
+`https://auth.hitorro.com` at startup. If pods cannot resolve or reach it (the site env routes it via the proxy IP),
+social-app crash-loops: check `kubectl -n worksphere logs deploy/social-app`, then add a `hostAliases` entry or a
+back-channel setting to `social-app.yaml`.
+
 **Rollback**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are still in the registry but are not
 OIDC-aware; rolling back to them also brings back the old auth.
 

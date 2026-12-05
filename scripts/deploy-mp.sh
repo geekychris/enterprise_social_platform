@@ -41,7 +41,7 @@ if [ -n "$live_tls" ] && ! grep -q '^  tls:' "${K8S}/ingress.yaml" && [ "${ALLOW
 fi
 
 render() { # drop PV/PVC documents, substitute the sha
-  awk -v RS='\n---\n' -v ORS='\n---\n' '!/^kind: PersistentVolume/ && !/\nkind: PersistentVolume/' "$1" |
+  awk -v RS='\n---\n' -v ORS='\n---\n' '!/(^|\n)kind: PersistentVolume(Claim)?(\n|$)/' "$1" |
     sed "s/:GIT_SHA\$/:${SHA}/"
 }
 for f in social-app ws-gateway frontend ingress; do
