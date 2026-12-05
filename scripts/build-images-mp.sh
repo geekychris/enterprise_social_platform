@@ -21,7 +21,9 @@ fi
 SHA=$(git rev-parse --short=12 HEAD)
 
 # social-app's Dockerfile copies the prebuilt jar; frontend and ws-gateway build in Docker.
-(cd social-platform && "$MVN" -B -DskipTests package -pl social-app -am)
+# Tests run here by default (the repo has no CI); SKIP_TESTS=1 only after "mvn verify" passed on this sha.
+skip=(); [ "${SKIP_TESTS:-0}" = 1 ] && skip=(-DskipTests)
+(cd social-platform && "$MVN" -B "${skip[@]}" package -pl social-app -am)
 
 build() { # name context dockerfile
   "$DOCKER" build -t "${REGISTRY}/worksphere/$1:${SHA}" -f "$3" "$2"

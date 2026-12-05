@@ -6,7 +6,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 setup_stubs
 stub docker ''; stub mvn ''
 stub curl 'exit "${STUB_CURL_RC:-0}"'
-stub kubectl 'case "$*" in *"get secret"*) printf "%s" "${STUB_KEYS-dmFsdWU=}";; *" apply "*) cat >>"$T/applied.yaml";; esac'
+stub kubectl 'case "$*" in *"get ingress"*) printf "%s" "${STUB_TLS-}";; *"get secret"*) printf "%s" "${STUB_KEYS-dmFsdWU=}";; *" apply "*) cat >>"$T/applied.yaml";; esac'
 
 # a throwaway clone so we can make it dirty
 W=$T/repo; git clone -q "$REPO" "$W" 2>/dev/null; cp -r "$REPO/scripts" "$REPO/k8s" "$W/" 2>/dev/null
@@ -50,4 +50,9 @@ out=$(STUB_CURL_RC=22 "$W/scripts/deploy-mp.sh" "$SHA" 2>&1); rc=$?
 : >"$LOG"; out=$(STUB_KEYS= "$W/scripts/deploy-mp.sh" "$SHA" 2>&1); rc=$?
 [ $rc -ne 0 ] && ok "fails when Secret keys missing" || fail "missing Secret accepted"
 assert_absent "$(cat "$LOG")" " apply " "nothing applied without Secret keys"
+# live ingress with TLS that the repo ingress lacks: refuse, apply nothing
+rm -f "$T/applied.yaml"; out=$(STUB_TLS='[{"hosts":["esp.hitorro.com"],"secretName":"esp-tls"}]' "$W/scripts/deploy-mp.sh" abcdef012345 2>&1); rc=$?
+[ $rc -ne 0 ] && ok "refuses to drop live TLS" || fail "dropped live TLS"
+assert_contains "$out" "terminates TLS" "explains the TLS refusal"
+[ ! -e "$T/applied.yaml" ] && ok "nothing applied on TLS refusal" || fail "applied despite TLS"
 finish

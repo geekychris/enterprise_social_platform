@@ -83,20 +83,15 @@ spec:
               value: "/data/uploads"
             # OIDC sign-in (SOCENT-2). No defaults: the pod fails to start without these.
             - name: OIDC_ISSUER_URI
-              valueFrom:
-                secretKeyRef:
-                  name: worksphere-secrets
-                  key: oidc-issuer-uri
+              value: "https://auth.hitorro.com"
             - name: OIDC_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: worksphere-secrets
-                  key: oidc-client-id
+              value: "enterprise-social"
+            # made by scripts/register-access-app.sh; only its SHA-256 is known to Access
             - name: OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: worksphere-secrets
-                  key: oidc-client-secret
+                  name: worksphere-access-oidc
+                  key: client-secret
             # Optional: claim carrying roles (default "roles"), role names (member/admin)
             # - name: OIDC_ROLE_CLAIM
             #   value: "roles"
