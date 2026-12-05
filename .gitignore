@@ -45,3 +45,6 @@ lib/
 # Local secrets (use *.example templates)
 k8s/secrets.yaml
 .env
+
+# Local Maven repository used by cloudstack.build.yaml
+/.mvn-repo/
