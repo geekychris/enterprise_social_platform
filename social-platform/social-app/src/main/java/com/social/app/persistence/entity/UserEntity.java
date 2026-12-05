@@ -84,6 +84,12 @@ public class UserEntity {
     @Column(name = "tenant_id", nullable = false)
     private Long tenantId;
 
+    @Column(name = "oidc_issuer")
+    private String oidcIssuer;
+
+    @Column(name = "oidc_subject")
+    private String oidcSubject;
+
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();
@@ -176,6 +182,12 @@ public class UserEntity {
 
     public String getPronouns() { return pronouns; }
     public void setPronouns(String pronouns) { this.pronouns = pronouns; }
+
+    public String getOidcIssuer() { return oidcIssuer; }
+    public void setOidcIssuer(String oidcIssuer) { this.oidcIssuer = oidcIssuer; }
+
+    public String getOidcSubject() { return oidcSubject; }
+    public void setOidcSubject(String oidcSubject) { this.oidcSubject = oidcSubject; }
 
     public Long getTenantId() { return tenantId; }
     public void setTenantId(Long tenantId) { this.tenantId = tenantId; }

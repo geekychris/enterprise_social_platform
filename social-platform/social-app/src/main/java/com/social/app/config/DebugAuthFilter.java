@@ -1,5 +1,6 @@
 package com.social.app.config;
 
+import org.springframework.context.annotation.Profile;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,8 +16,9 @@ import java.util.List;
 
 /**
  * Development-only filter that allows bypassing authentication by setting
- * the X-Debug-User-Id header. Controlled by social.auth.debug-bypass property.
+ * the X-Debug-User-Id header. Only registered under the explicit `local-auth` profile (SOCENT-2).
  */
+@Profile("local-auth")
 @Component
 public class DebugAuthFilter extends OncePerRequestFilter {
 

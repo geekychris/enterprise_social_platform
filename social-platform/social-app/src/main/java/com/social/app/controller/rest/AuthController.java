@@ -1,5 +1,6 @@
 package com.social.app.controller.rest;
 
+import org.springframework.context.annotation.Profile;
 import com.social.app.service.AuthService;
 import com.social.core.dto.AuthResponse;
 import com.social.core.dto.CreateUserRequest;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@Profile("local-auth")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {

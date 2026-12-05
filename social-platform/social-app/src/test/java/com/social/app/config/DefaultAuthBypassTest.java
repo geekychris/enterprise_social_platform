@@ -48,4 +48,34 @@ class DefaultAuthBypassTest {
         assertNull(SecurityContextHolder.getContext().getAuthentication(),
                 "X-Debug-User-Id authenticated a request under the default configuration");
     }
+
+    /** SOCENT-2: local password login, invite redemption and the debug filter exist only under `local-auth`. */
+    @Test
+    void localAuthBeansAreRestrictedToLocalAuthProfile() {
+        for (Class<?> c : List.of(com.social.app.controller.rest.AuthController.class,
+                com.social.app.service.AuthService.class,
+                DebugAuthFilter.class,
+                com.social.app.controller.rest.InviteController.class)) {
+            org.springframework.context.annotation.Profile p =
+                    c.getAnnotation(org.springframework.context.annotation.Profile.class);
+            org.junit.jupiter.api.Assertions.assertNotNull(p, c.getSimpleName() + " has no @Profile");
+            org.junit.jupiter.api.Assertions.assertArrayEquals(new String[] {"local-auth"}, p.value(), c.getSimpleName());
+        }
+    }
+
+    @Test
+    void onlyLocalAuthProfileEnablesBypass() throws Exception {
+        List<PropertySource<?>> sources = new YamlPropertySourceLoader()
+                .load("local", new ClassPathResource("application-local-auth.yml"));
+        Object v = null;
+        for (PropertySource<?> ps : sources) {
+            Object x = ps.getProperty("social.auth.debug-bypass");
+            if (x != null) {
+                v = x;
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertEquals("true", String.valueOf(v));
+        org.junit.jupiter.api.Assertions.assertFalse(new ClassPathResource("application-dev.yml").exists(),
+                "application-dev.yml must not exist: the dev profile no longer enables the bypass");
+    }
 }

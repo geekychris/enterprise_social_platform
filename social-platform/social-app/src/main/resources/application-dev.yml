@@ -1,5 +1,0 @@
-# Local development only. Activate with SPRING_PROFILES_ACTIVE=dev.
-# Still requires SOCIAL_JWT_SECRET to be set in the environment.
-social:
-  auth:
-    debug-bypass: true
