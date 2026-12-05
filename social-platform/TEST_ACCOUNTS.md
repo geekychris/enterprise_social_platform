@@ -2,6 +2,9 @@
 
 ## Authentication
 
+> **These passwords and the debug mode only work under the `local-auth` profile** (`SPRING_PROFILES_ACTIVE=local-auth`).
+> Deployed environments sign in through OIDC (auth.hitorro.com); see the root README, "OIDC sign-in".
+
 All test accounts share the same password: **`password`**
 
 You can login via:
@@ -11,7 +14,7 @@ You can login via:
 
 ### Debug Mode
 
-Debug mode is enabled only with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`, which sets `social.auth.debug-bypass: true`; `SOCIAL_JWT_SECRET` must also be set). When active:
+Debug mode is enabled only with the `local-auth` profile (`SPRING_PROFILES_ACTIVE=local-auth`, which sets `social.auth.debug-bypass: true`; `SOCIAL_JWT_SECRET` must also be set). When active:
 - The login page shows a "Debug Mode" toggle
 - Enter any valid user ID to instantly log in as that user
 - A yellow "DEBUG" badge appears next to your name in the header

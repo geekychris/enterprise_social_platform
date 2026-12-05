@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import api from '../api/client';
 
@@ -22,6 +22,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [tenants, setTenants] = useState<TenantOption[]>([]);
   const [selectedTenant, setSelectedTenant] = useState(localStorage.getItem('tenantId') || '1');
+  const [authMode, setAuthMode] = useState<'oidc' | 'local' | null>(null);
+  const [loginUrl, setLoginUrl] = useState('/oauth2/authorization/hitorro');
+  const [searchParams] = useSearchParams();
+  const authError = searchParams.get('error');
   const { login, loginDebug } = useAuth();
   const navigate = useNavigate();
 
@@ -34,6 +38,16 @@ export default function LoginPage() {
       .catch(() => {
         setTenants([]);
       });
+  }, []);
+
+  // Which sign-in UI to show: the shared OIDC login (default) or local passwords (local-auth profile only)
+  useEffect(() => {
+    api.get('/auth/config')
+      .then(({ data }) => {
+        setAuthMode(data.mode === 'local' ? 'local' : 'oidc');
+        if (data.loginUrl) setLoginUrl(data.loginUrl);
+      })
+      .catch(() => setAuthMode('oidc'));
   }, []);
 
   // Store tenant selection
@@ -149,6 +163,29 @@ export default function LoginPage() {
           </div>
         )}
 
+        {authMode === 'oidc' && (
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            {authError === 'access_denied' && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                Your account has not been granted access to this application. Ask an administrator for access.
+              </div>
+            )}
+            {authError === 'oidc' && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                Sign-in failed. Please try again.
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn-primary w-full"
+              onClick={() => { window.location.href = loginUrl; }}
+            >
+              Sign in with Hitorro
+            </button>
+          </div>
+        )}
+
+        {authMode === 'local' && (<>
         {/* Mode tabs */}
         <div className="flex bg-white rounded-t-lg border border-b-0 border-gray-200">
           {(['login', 'register', 'debug'] as const).map((m) => (
@@ -307,6 +344,7 @@ export default function LoginPage() {
             </form>
           )}
         </div>
+        </>)}
       </div>
     </div>
   );

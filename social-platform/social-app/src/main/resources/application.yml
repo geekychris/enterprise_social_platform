@@ -1,7 +1,25 @@
 server:
   port: ${SERVER_PORT:8088}
+  # Behind the ingress: build https redirect URIs from X-Forwarded-* headers.
+  forward-headers-strategy: framework
 
 spring:
+  security:
+    oauth2:
+      client:
+        # OIDC sign-in via the shared login. NO defaults on purpose: the app refuses to start
+        # without these (unless the local-auth dev profile is active).
+        registration:
+          hitorro:
+            client-id: ${OIDC_CLIENT_ID}
+            client-secret: ${OIDC_CLIENT_SECRET}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            scope: ${OIDC_SCOPES:openid,profile,email}
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          hitorro:
+            issuer-uri: ${OIDC_ISSUER_URI}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -52,8 +70,13 @@ social:
     secret: ${SOCIAL_JWT_SECRET}
     expiration-ms: 86400000
   auth:
-    # Off by default. Enabled only by the `dev` profile (application-dev.yml).
-    debug-bypass: ${SOCIAL_AUTH_DEBUG_BYPASS:false}
+    # Off. Only application-local-auth.yml (profile `local-auth`) turns it on.
+    debug-bypass: false
+  oidc:
+    # Provider's role claim -> app roles. See README "OIDC sign-in".
+    role-claim: ${OIDC_ROLE_CLAIM:roles}
+    member-role: ${OIDC_MEMBER_ROLE:member}
+    admin-role: ${OIDC_ADMIN_ROLE:admin}
   aoee:
     host: localhost
     port: 50051
