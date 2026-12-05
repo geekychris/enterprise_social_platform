@@ -41,3 +41,7 @@ Thumbs.db
 .env
 .env.local
 lib/
+
+# Local secrets (use *.example templates)
+k8s/secrets.yaml
+.env

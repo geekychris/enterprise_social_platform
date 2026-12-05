@@ -145,6 +145,10 @@ fi
 
 UPLOAD_DIR="$SCRIPT_DIR/uploads"
 mkdir -p "$UPLOAD_DIR"
+# Local dev: enable the dev profile (debug auth header) and use a per-run random JWT secret
+# unless SOCIAL_JWT_SECRET is already set. No secret is stored in the repo.
+export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE:-dev}"
+export SOCIAL_JWT_SECRET="${SOCIAL_JWT_SECRET:-$(head -c 48 /dev/urandom | base64 | tr -d '\n')}"
 java -jar social-app/target/social-app-1.0.0-SNAPSHOT.jar \
     --spring.datasource.url=jdbc:postgresql://localhost:5432/social_enterprise \
     --spring.datasource.username=social \

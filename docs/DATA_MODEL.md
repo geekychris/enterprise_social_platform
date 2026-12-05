@@ -1166,14 +1166,14 @@ All configuration is in `social-app/src/main/resources/application.yml`.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `social.jwt.secret` | *(dev key)* | HMAC signing key. **Must be changed in production.** |
+| `social.jwt.secret` | *(none; set `SOCIAL_JWT_SECRET`, ≥32 bytes)* | HMAC signing key. **Must be changed in production.** |
 | `social.jwt.expiration-ms` | `86400000` | Token TTL (24 hours) |
 
 ### Auth Debug Mode
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `social.auth.debug-bypass` | `true` | When true, the `X-Debug-User-Id` header bypasses JWT authentication. **Disable in production.** |
+| `social.auth.debug-bypass` | `false` (`true` in the `dev` profile) | When true, the `X-Debug-User-Id` header bypasses JWT authentication. **Disable in production.** |
 
 ### AOEE Social Graph
 
