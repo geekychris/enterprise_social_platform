@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: worksphere/frontend:latest
+          image: localhost:32000/worksphere/frontend:latest
           ports:
             - containerPort: 80
           resources:

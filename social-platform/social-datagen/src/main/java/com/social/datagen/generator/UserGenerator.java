@@ -24,12 +24,15 @@ public class UserGenerator {
 
     /** Pre-computed BCrypt hash of "password123" */
     private static final String PASSWORD_HASH =
-            "$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG";
+            "$2b$10$0XODiTZyxfoVdkeDSC2Ot.p0Dnu/SWpUJ6abenlYdmFJWYMYiNprW";
+
+    /** Number of initial users to make admins */
+    private static final int ADMIN_COUNT = 3;
 
     private static final String INSERT_SQL =
             "INSERT INTO users (id, username, display_name, email, password_hash, " +
-            "avatar_url, bio, visibility, created_at, updated_at) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            "avatar_url, bio, visibility, is_admin, created_at, updated_at) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private final JdbcTemplate jdbc;
     private final GlobalIdGenerator idGen;
@@ -122,8 +125,9 @@ public class UserGenerator {
                 ps.setString(6, avatarUrl);
                 ps.setString(7, bio);
                 ps.setString(8, visibility);
-                ps.setTimestamp(9, createdAt);
-                ps.setTimestamp(10, updatedAt);
+                ps.setBoolean(9, i < ADMIN_COUNT);
+                ps.setTimestamp(10, createdAt);
+                ps.setTimestamp(11, updatedAt);
                 ps.addBatch();
                 batchCount++;
 

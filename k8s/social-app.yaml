@@ -40,7 +40,7 @@ spec:
     spec:
       containers:
         - name: social-app
-          image: worksphere/social-app:latest
+          image: localhost:32000/worksphere/social-app:latest
           ports:
             - containerPort: 8080
           env:
@@ -56,7 +56,7 @@ spec:
             - name: SOCIAL_AOEE_HOST
               value: "aoee-proxy"
             - name: SOCIAL_AOEE_PROXY_PORT
-              value: "8082"
+              value: "8081"
             - name: SOCIAL_OPENSEARCH_HOST
               value: "opensearch"
             - name: SOCIAL_OPENSEARCH_PORT
@@ -64,7 +64,7 @@ spec:
             - name: SOCIAL_MEDIA_UPLOAD_DIR
               value: "/data/uploads"
             - name: SOCIAL_AUTH_DEBUG_BYPASS
-              value: "false"
+              value: "true"
             - name: SOCIAL_JWT_SECRET
               valueFrom:
                 secretKeyRef:
