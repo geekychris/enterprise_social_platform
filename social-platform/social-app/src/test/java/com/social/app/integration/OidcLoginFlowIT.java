@@ -77,6 +77,10 @@ class OidcLoginFlowIT {
                             return json("{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"expires_in\":60,"
                                     + "\"id_token\":\"" + idToken() + "\"}");
                         }
+                        if (path.equals("/userinfo")) {
+                            return json(new com.fasterxml.jackson.databind.ObjectMapper()
+                                    .writeValueAsString(claims.get()));
+                        }
                         return json("{}");
                     } catch (Exception e) {
                         return new MockResponse().setResponseCode(500);
@@ -180,7 +184,8 @@ class OidcLoginFlowIT {
 
         String loc = signIn();
         assertTrue(loc.contains("/auth/callback#token="), loc);
-        String token = loc.substring(loc.indexOf("token=") + 6, loc.indexOf('&'));
+        String frag = loc.substring(loc.indexOf('#') + 1);
+        String token = query("http://x/?" + frag).get("token");
         var created = users.findByOidcIssuerAndOidcSubject(issuer, sub).orElseThrow();
         assertEquals(user, created.getUsername());
         assertEquals("First Name", created.getDisplayName());
@@ -201,7 +206,8 @@ class OidcLoginFlowIT {
         claims.set(idClaims("sub-" + user, user, "No Grant", List.of("viewer")));
 
         String loc = signIn();
-        assertEquals("/login?error=access_denied", loc);
+        // Absolute or relative depending on ForwardedHeaderFilter; the path+query is what matters.
+        assertTrue(loc.endsWith("/login?error=access_denied"), loc);
         assertFalse(loc.contains("token"));
         assertTrue(users.findByOidcIssuerAndOidcSubject(issuer, "sub-" + user).isEmpty());
     }

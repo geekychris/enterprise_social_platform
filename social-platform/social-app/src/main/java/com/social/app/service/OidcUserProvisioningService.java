@@ -49,7 +49,7 @@ public class OidcUserProvisioningService {
             if (email == null) {
                 throw new OidcAccessDeniedException("ID token has no email");
             }
-            Optional<UserEntity> sameEmail = userRepository.findByEmail(email);
+            Optional<UserEntity> sameEmail = userRepository.findByEmailIgnoreCase(email);
             if (sameEmail.isPresent()) {
                 UserEntity existing = sameEmail.get();
                 if (!Boolean.TRUE.equals(emailVerified(claims))) {
@@ -72,7 +72,7 @@ public class OidcUserProvisioningService {
                 user.setDisplayName(name);
             }
             if (email != null && !email.equalsIgnoreCase(user.getEmail())
-                    && userRepository.findByEmail(email).isEmpty()) {
+                    && userRepository.findByEmailIgnoreCase(email).isEmpty()) {
                 user.setEmail(email);
             }
         }

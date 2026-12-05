@@ -29,7 +29,7 @@ class OidcUserProvisioningServiceTest {
     void setUp() {
         service = new OidcUserProvisioningService(repo, userService, new OidcRoleMapper(new OidcProperties()));
         when(repo.findByOidcIssuerAndOidcSubject(anyString(), anyString())).thenReturn(Optional.empty());
-        when(repo.findByEmail(anyString())).thenReturn(Optional.empty());
+        when(repo.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(repo.findByUsername(anyString())).thenReturn(Optional.empty());
         when(repo.save(any(UserEntity.class))).thenAnswer(i -> i.getArgument(0));
         when(userService.create(anyString(), anyString(), anyString(), any(), any())).thenAnswer(i -> {
@@ -110,7 +110,7 @@ class OidcUserProvisioningServiceTest {
         UserEntity existing = new UserEntity();
         existing.setId(3L);
         existing.setEmail("ada@example.test");
-        when(repo.findByEmail("ada@example.test")).thenReturn(Optional.of(existing));
+        when(repo.findByEmailIgnoreCase("ada@example.test")).thenReturn(Optional.of(existing));
         UserEntity u = service.provision(ISS, "sub-1", claims(List.of("member")));
         assertSame(existing, u);
         assertEquals("sub-1", u.getOidcSubject());
@@ -121,7 +121,7 @@ class OidcUserProvisioningServiceTest {
     void unverifiedEmailNeverLinks() {
         UserEntity existing = new UserEntity();
         existing.setEmail("ada@example.test");
-        when(repo.findByEmail("ada@example.test")).thenReturn(Optional.of(existing));
+        when(repo.findByEmailIgnoreCase("ada@example.test")).thenReturn(Optional.of(existing));
         Map<String, Object> c = claims(List.of("member"));
         c.put("email_verified", false);
         assertThrows(OidcAccessDeniedException.class, () -> service.provision(ISS, "sub-1", c));
@@ -132,7 +132,7 @@ class OidcUserProvisioningServiceTest {
     void emailOfAccountLinkedToAnotherIdentityIsRefused() {
         UserEntity existing = new UserEntity();
         existing.setOidcSubject("someone-else");
-        when(repo.findByEmail("ada@example.test")).thenReturn(Optional.of(existing));
+        when(repo.findByEmailIgnoreCase("ada@example.test")).thenReturn(Optional.of(existing));
         assertThrows(OidcAccessDeniedException.class,
                 () -> service.provision(ISS, "sub-1", claims(List.of("member"))));
     }

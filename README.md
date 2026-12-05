@@ -215,6 +215,7 @@ Create an OIDC client with:
 | `OIDC_CLIENT_ID` | yes | Client id from the Access console |
 | `OIDC_CLIENT_SECRET` | yes | Client secret (k8s Secret `worksphere-secrets`, keys `oidc-issuer-uri`, `oidc-client-id`, `oidc-client-secret`) |
 | `OIDC_ROLE_CLAIM` | no (`roles`) | Claim holding roles: array, space/comma string, or dotted path (`realm_access.roles`) |
+| `OIDC_SCOPES` | no (`openid,profile,email`) | Comma-separated scopes requested. Add the scope that releases the role claim if the provider needs one (otherwise every login is refused) |
 | `OIDC_MEMBER_ROLE` / `OIDC_ADMIN_ROLE` | no (`member` / `admin`) | Role names |
 | `SOCIAL_JWT_SECRET` | yes | Signs the app JWT (>= 32 bytes) |
 
@@ -222,9 +223,12 @@ There are deliberately **no defaults** for the issuer or client: the app refuses
 role claim name `roles` is an assumption (cloud-stack `docs/ACCESS.md` was not available when this was written): confirm it
 in the console and set `OIDC_ROLE_CLAIM` if different.
 
+### Sessions and replicas
+The authorization handshake (state, PKCE verifier, nonce) is kept in the HTTP session for the few seconds of the redirect round trip, so with more than one `social-app` replica the ingress needs sticky sessions (k8s runs `replicas: 1` today). After the callback the session is invalidated; the API stays stateless (app JWT).
+
 ### Local development
 `SPRING_PROFILES_ACTIVE=local-auth` turns the OIDC client off and re-enables username/password login,
-registration, invite redemption and the `X-Debug-User-Id` header (`start.sh` uses it). Never use it in a deployed environment.
+registration, invite redemption and the `X-Debug-User-Id` header (`start.sh` uses it; so do `scripts/test-rest-api.sh` and other scripts calling `/api/auth/login`, which need a backend started with this profile). Never use it in a deployed environment.
 
 ### Not covered
 Single logout / RP-initiated logout (logout only drops the app JWT), refresh/silent renewal (app JWT keeps its 24h expiry),
