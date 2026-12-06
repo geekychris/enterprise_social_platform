@@ -1,0 +1,5 @@
+stack: spring-boot-postgres
+commands:
+  verify: cd social-platform && mvn -B -Dmaven.repo.local="$PWD/../.mvn-repo" verify -DexcludedGroups=integration
+environment:
+  env: {TZ: UTC}

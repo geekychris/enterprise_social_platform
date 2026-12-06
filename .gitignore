@@ -45,3 +45,4 @@ lib/
 # Local secrets (use *.example templates)
 k8s/secrets.yaml
 .env
+.mvn-repo/

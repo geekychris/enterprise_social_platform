@@ -8,6 +8,7 @@ import com.social.app.persistence.repository.ReactionRepository;
 import com.social.app.persistence.repository.UserRepository;
 import com.social.app.service.AnalyticsService.FeedFeatures;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +23,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integration")
 @SpringBootTest
 @TestPropertySource(properties = {
         "social.auth.debug-bypass=true",

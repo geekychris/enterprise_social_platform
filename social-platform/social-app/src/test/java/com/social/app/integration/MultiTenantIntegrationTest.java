@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Requires PostgreSQL, Redis, and Kafka running.
  * Uses X-Debug-User-Id header for authentication and X-Tenant-Id for tenant context.
  */
+@Tag("integration")
 @SpringBootTest
 @TestPropertySource(properties = {
         "social.auth.debug-bypass=true",
