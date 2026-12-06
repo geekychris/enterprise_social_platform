@@ -1,6 +1,8 @@
 package com.social.app.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -19,9 +21,11 @@ public class WebSocketAuthInterceptor implements HandshakeInterceptor {
     private final boolean debugBypass;
 
     public WebSocketAuthInterceptor(JwtUtil jwtUtil,
-                                     @Value("${social.auth.debug-bypass:false}") boolean debugBypass) {
+                                     @Value("${social.auth.debug-bypass:false}") boolean debugBypass,
+                                     Environment env) {
         this.jwtUtil = jwtUtil;
-        this.debugBypass = debugBypass;
+        // The debug header is honoured only under the explicit local-auth profile (SOCENT-2).
+        this.debugBypass = debugBypass && env.acceptsProfiles(Profiles.of("local-auth"));
     }
 
     @Override

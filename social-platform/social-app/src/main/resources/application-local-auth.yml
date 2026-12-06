@@ -1,0 +1,10 @@
+# Local development ONLY. Activate with SPRING_PROFILES_ACTIVE=local-auth.
+# Re-enables local username/password login (/api/auth/login, /register), invite redemption and the
+# X-Debug-User-Id bypass, and turns the OIDC client off so no identity provider is needed.
+# Never use this profile in a deployed environment. Still requires SOCIAL_JWT_SECRET.
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration
+social:
+  auth:
+    debug-bypass: true
