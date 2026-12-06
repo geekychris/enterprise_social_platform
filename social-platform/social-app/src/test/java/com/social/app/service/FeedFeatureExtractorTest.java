@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "social.auth.debug-bypass=true",
         "social.jwt.secret=test-only-placeholder-not-a-real-secret-0000"
 })
+@org.junit.jupiter.api.Tag("integration")
 class FeedFeatureExtractorTest {
 
     @Autowired

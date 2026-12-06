@@ -1,0 +1,6 @@
+stack: spring-boot-postgres
+commands:
+  # Integration tests (@Tag("integration")) need Postgres, Redis and Kafka, which Jenkins does not provide.
+  verify: cd social-platform && mvn -B -Dmaven.repo.local="$PWD/.mvn-repo" -DexcludedGroups=integration verify
+environment:
+  env: {TZ: UTC}
