@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Runs in the DEFAULT profile, so it also proves the default profile signs in via OIDC.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@org.junit.jupiter.api.Tag("integration")
 class OidcLoginFlowIT {
 
     static final MockWebServer IDP = new MockWebServer();
