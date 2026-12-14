@@ -1,5 +1,6 @@
 package com.social.app.service;
 
+import org.springframework.context.annotation.Profile;
 import com.social.app.config.JwtUtil;
 import com.social.app.persistence.entity.UserEntity;
 import com.social.core.dto.AuthResponse;
@@ -9,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Profile("local-auth")
 @Service
 public class AuthService {
 
