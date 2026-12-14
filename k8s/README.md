@@ -113,9 +113,20 @@ kubectl -n worksphere scale deployment/frontend --replicas=3
 
 ## Secrets
 
-Update `k8s/secrets.yaml` before deploying to production:
+Real secrets are not committed. Create `k8s/secrets.yaml` (gitignored) from the template before deploying:
+
+```bash
+cp k8s/secrets.example.yaml k8s/secrets.yaml   # then replace the REPLACE_ME placeholders
+```
+
 - `postgres-password`: Strong random password
-- `jwt-secret`: Random 256-bit string for JWT signing
+- `jwt-secret`: Random string of at least 32 bytes for JWT signing (the apps refuse to start otherwise)
+
+- `oidc-issuer-uri`, `oidc-client-id`, `oidc-client-secret`: the OIDC client registered in the Access console at auth.hitorro.com. Create these keys **before** rolling out: social-app fails to start without them, on purpose.
+
+Client registration: confidential client, authorization code + PKCE, redirect URI `https://<host>/login/oauth2/code/hitorro`, scopes `openid profile email`, roles `member` and `admin`. The ingress/frontend route `/oauth2` and `/login/oauth2` to social-app and must forward `X-Forwarded-Proto/Host`. Full walkthrough, env var table and design rationale: root `README.md`, section "OIDC sign-in".
+
+For local runs set `SOCIAL_JWT_SECRET` in the environment; use `SPRING_PROFILES_ACTIVE=local-auth` for local password login and the debug auth header (never in production).
 
 ## Teardown
 

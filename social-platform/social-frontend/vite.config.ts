@@ -10,6 +10,15 @@ export default defineConfig({
         target: 'http://localhost:8088',
         changeOrigin: true,
       },
+      // OIDC sign-in handshake is performed by the backend (SOCENT-2)
+      '/oauth2': {
+        target: 'http://localhost:8088',
+        changeOrigin: false,
+      },
+      '/login/oauth2': {
+        target: 'http://localhost:8088',
+        changeOrigin: false,
+      },
       '/uploads': {
         target: 'http://localhost:8088',
         changeOrigin: true,

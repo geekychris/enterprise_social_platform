@@ -1,5 +1,6 @@
 package com.social.app.controller.rest;
 
+import org.springframework.context.annotation.Profile;
 import com.social.app.service.InviteService;
 import com.social.core.dto.AuthResponse;
 import org.springframework.http.ResponseEntity;
@@ -7,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@Profile("local-auth")
 @RestController
 @RequestMapping("/api/auth/invite")
 public class InviteController {

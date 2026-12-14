@@ -6,6 +6,8 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,10 +28,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Uses X-Debug-User-Id header for authentication and X-Tenant-Id for tenant context.
  */
 @SpringBootTest
+@ActiveProfiles("local-auth")
+@TestPropertySource(properties = {
+        "social.auth.debug-bypass=true",
+        "social.jwt.secret=test-only-placeholder-not-a-real-secret-0000"
+})
 @AutoConfigureMockMvc
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@Tag("integration")
 class MultiTenantIntegrationTest {
 
     @Autowired
