@@ -158,6 +158,11 @@ Both use `hostPath` volumes with `Retain` reclaim policy — data persists acros
 The social-app exposes a STOMP WebSocket endpoint at `/ws` for real-time messaging.
 The ingress is configured with WebSocket support (long timeouts, upgrade headers).
 
+The `/ws` handshake requires a valid JWT (SOCENT-7), and SUBSCRIBE to `/topic/conversation.{id}.*` requires
+membership of that conversation. Allowed origins default to `http://localhost:*,http://127.0.0.1:*`; a browser
+connecting to the app's `/ws` from another origin needs `SOCIAL_WS_ALLOWED_ORIGINS` (`social.ws.allowed-origins`,
+comma separated) set. The frontend normally uses ws-gateway (:8090) instead.
+
 ## Scaling
 
 ```bash

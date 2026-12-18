@@ -37,4 +37,18 @@ class WebSocketEndpointAuthTest {
         verify(endpoint, atLeastOnce()).setAllowedOriginPatterns(origins.capture());
         assertFalse(origins.getAllValues().contains("*"), "/ws must not allow all origins");
     }
+
+    @Test
+    void subscriptionInterceptorIsOnTheInboundChannel() {
+        WebSocketSubscriptionInterceptor sub = mock(WebSocketSubscriptionInterceptor.class);
+        var reg = new org.springframework.messaging.simp.config.ChannelRegistration() {
+            java.util.List<org.springframework.messaging.support.ChannelInterceptor> registered() {
+                return getInterceptors();
+            }
+        };
+        new WebSocketConfig(mock(WebSocketAuthInterceptor.class), sub, new String[] {"http://localhost:*"})
+                .configureClientInboundChannel(reg);
+        assertTrue(reg.registered().contains(sub),
+                "SUBSCRIBE authorization must be on the client inbound channel");
+    }
 }
