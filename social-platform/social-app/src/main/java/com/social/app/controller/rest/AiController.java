@@ -119,7 +119,7 @@ public class AiController {
     private String gatherPostContext(Long targetId, long userId, String type) {
         var posts = postRepository.findByTargetIdOrderByCreatedAtDesc(targetId);
         // Take up to 50 recent posts
-        var recent = posts.stream().limit(50).toList();
+        var recent = posts.stream().filter(p -> postService.canView(userId, p)).limit(50).toList();
 
         StringBuilder sb = new StringBuilder("Recent " + type + " posts:\n\n");
         for (var post : recent) {

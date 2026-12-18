@@ -4,6 +4,9 @@ import com.social.app.persistence.entity.PostEntity;
 import com.social.app.persistence.repository.AttachmentRepository;
 import com.social.app.persistence.repository.CommentRepository;
 import com.social.app.persistence.repository.PollRepository;
+import com.social.app.persistence.repository.FollowRepository;
+import com.social.app.persistence.repository.MembershipRepository;
+import com.social.app.persistence.repository.PageMembershipRepository;
 import com.social.app.persistence.repository.PostRepository;
 import com.social.app.persistence.repository.ReactionRepository;
 import com.social.core.dto.AttachmentDto;
@@ -45,6 +48,9 @@ public class PostService {
     private final CacheService cacheService;
     private final EntityEventService entityEventService;
     private final AppService appService;
+    private final MembershipRepository membershipRepository;
+    private final PageMembershipRepository pageMembershipRepository;
+    private final FollowRepository followRepository;
 
     public PostService(PostRepository postRepository,
                        ReactionRepository reactionRepository,
@@ -59,7 +65,10 @@ public class PostService {
                        JdbcTemplate jdbc,
                        CacheService cacheService,
                        EntityEventService entityEventService,
-                       AppService appService) {
+                       AppService appService,
+                       MembershipRepository membershipRepository,
+                       PageMembershipRepository pageMembershipRepository,
+                       FollowRepository followRepository) {
         this.postRepository = postRepository;
         this.pollRepository = pollRepository;
         this.pollService = pollService;
@@ -74,6 +83,9 @@ public class PostService {
         this.cacheService = cacheService;
         this.entityEventService = entityEventService;
         this.appService = appService;
+        this.membershipRepository = membershipRepository;
+        this.pageMembershipRepository = pageMembershipRepository;
+        this.followRepository = followRepository;
     }
 
     @Transactional
@@ -128,6 +140,87 @@ public class PostService {
 
     public Optional<PostEntity> getById(long id) {
         return postRepository.findById(id);
+    }
+
+    /**
+     * Single read check for a post (SOCENT-6). PRIVATE: author only. Posts targeted at a
+     * group/team/project: members only. RESTRICTED: author's followers. TEAM_VISIBLE: members of the
+     * target group only (no target: author only). The author always sees their own post. Admins get
+     * no bypass (decision recorded in SOCENT-6). Anonymous viewers see nothing. Used by REST, GraphQL,
+     * the feed, group/page lists and AI context.
+     */
+    public boolean canView(Long viewerId, PostEntity post) {
+        if (viewerId == null || post == null) return false;
+        if (viewerId.equals(post.getAuthorId())) return true;
+        String vis = post.getVisibility() != null ? post.getVisibility() : Visibility.PUBLIC.name();
+        if (Visibility.PRIVATE.name().equals(vis)) return false;
+        if (Visibility.TEAM_VISIBLE.name().equals(vis) && (post.getTargetId() == null || post.getTargetType() == null)) return false;
+        String tt = post.getTargetType();
+        Long tid = post.getTargetId();
+        if (tt != null && tid != null) {
+            if ("GROUP_FEED".equals(tt) || "TEAM_FEED".equals(tt) || "PROJECT_FEED".equals(tt)) {
+                if (!membershipRepository.findByUserIdAndGroupId(viewerId, tid)
+                        .filter(m -> "APPROVED".equals(m.getStatus())).isPresent()) return false;
+            } else if ("PAGE_FEED".equals(tt) && !Visibility.PUBLIC.name().equals(vis)) {
+                if (!pageMembershipRepository.findByUserIdAndPageId(viewerId, tid)
+                        .filter(m -> "APPROVED".equals(m.getStatus())).isPresent()) return false;
+            }
+        }
+        if (Visibility.RESTRICTED.name().equals(vis)) {
+            return followRepository.existsByFollowerIdAndFollowedId(viewerId, post.getAuthorId());
+        }
+        return true;
+    }
+
+    /** Visibility of a reaction/comment target: a post, or a comment (follows its post). Other targets are not gated here. */
+    public boolean canViewTarget(Long viewerId, long targetId) {
+        var post = postRepository.findById(targetId);
+        if (post.isPresent()) return canView(viewerId, post.get());
+        return commentRepository.findById(targetId)
+                .map(c -> postRepository.findById(c.getPostId()).map(p -> canView(viewerId, p)).orElse(false))
+                .orElse(true);
+    }
+
+    /** Ids of the posts an attachment is attached to (post_attachments). */
+    public List<Long> postIdsForAttachment(long attachmentId) {
+        return jdbc.queryForList("SELECT post_id FROM post_attachments WHERE attachment_id = ?", Long.class, attachmentId);
+    }
+
+    /**
+     * Attachment read check. An attachment on a post or comment follows the visibility of that post
+     * (visible if any post it is attached to is visible to the viewer); the uploader gets no extra
+     * access once it is attached. An attachment on no post/comment is readable by its uploader and,
+     * for message attachments, by the participants of the conversation.
+     */
+    public boolean canViewAttachment(Long viewerId, long attachmentId, Long uploaderId) {
+        if (viewerId == null) return false;
+        List<Long> postIds = new java.util.ArrayList<>(postIdsForAttachment(attachmentId));
+        postIds.addAll(commentPostIdsForAttachment(attachmentId));
+        if (!postIds.isEmpty()) {
+            return postIds.stream().anyMatch(pid -> postRepository.findById(pid).filter(p -> canView(viewerId, p)).isPresent());
+        }
+        if (viewerId.equals(uploaderId)) return true;
+        return isMessageAttachmentReadable(viewerId, attachmentId);
+    }
+
+    /** Post ids of the comments an attachment is attached to (comment_attachments); the attachment follows that post. */
+    public List<Long> commentPostIdsForAttachment(long attachmentId) {
+        return jdbc.queryForList("SELECT c.post_id FROM comment_attachments ca JOIN comments c ON c.id = ca.comment_id "
+                + "WHERE ca.attachment_id = ?", Long.class, attachmentId);
+    }
+
+    /** True when the attachment is on a message of a conversation the viewer takes part in. */
+    public boolean isMessageAttachmentReadable(Long viewerId, long attachmentId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM message_attachments ma JOIN messages m ON m.id = ma.message_id "
+                + "WHERE ma.attachment_id = ? AND (m.sender_id = ? OR EXISTS ("
+                + "SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = m.conversation_id AND cp.user_id = ?))",
+                Integer.class, attachmentId, viewerId, viewerId);
+        return n != null && n > 0;
+    }
+
+    /** The post if it exists and the viewer may read it. */
+    public Optional<PostEntity> getVisible(long id, Long viewerId) {
+        return postRepository.findById(id).filter(p -> canView(viewerId, p));
     }
 
     public List<PostEntity> getFeedPosts(List<Long> authorIds, List<String> targetTypes, List<Long> targetIds) {

@@ -31,12 +31,15 @@ public class OrgService {
     private final UserRepository userRepository;
     private final PostRepository postRepository;
     private final GlobalIdGenerator idGenerator;
+    private final PostService postService;
 
     public OrgService(OrgUnitRepository orgUnitRepository,
                       OrgAssignmentRepository orgAssignmentRepository,
                       UserRepository userRepository,
                       PostRepository postRepository,
-                      GlobalIdGenerator idGenerator) {
+                      GlobalIdGenerator idGenerator,
+                      PostService postService) {
+        this.postService = postService;
         this.orgUnitRepository = orgUnitRepository;
         this.orgAssignmentRepository = orgAssignmentRepository;
         this.userRepository = userRepository;
@@ -184,6 +187,7 @@ public class OrgService {
         int count = 0;
         for (PostEntity post : recentPosts) {
             if (post.getCreatedAt().isBefore(since)) continue;
+            if (!postService.canView(userId, post)) continue;
             if (count >= 20) break;
             String authorName = userRepository.findById(post.getAuthorId())
                     .map(u -> u.getDisplayName() != null ? u.getDisplayName() : u.getUsername())

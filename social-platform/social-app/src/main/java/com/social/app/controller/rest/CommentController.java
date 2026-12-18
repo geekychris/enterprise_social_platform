@@ -43,6 +43,9 @@ public class CommentController {
         long postId = parseLong(body.get("postId"));
         Long parentCommentId = body.get("parentCommentId") != null ? parseLong(body.get("parentCommentId")) : null;
         String content = (String) body.get("content");
+        if (postService.getById(postId).filter(p -> postService.canView(userId, p)).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
 
         List<Long> attachmentIds = List.of();
         if (body.containsKey("attachmentIds") && body.get("attachmentIds") instanceof List<?> rawList) {
@@ -75,8 +78,10 @@ public class CommentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<CommentDto> getComment(@PathVariable long id) {
+    public ResponseEntity<CommentDto> getComment(@PathVariable long id, Authentication auth) {
+        Long viewer = auth != null ? (Long) auth.getPrincipal() : null;
         return commentService.getById(id)
+                .filter(c -> postService.canView(viewer, postService.getById(c.getPostId()).orElse(null)))
                 .map(commentService::toDto)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

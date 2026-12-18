@@ -36,13 +36,18 @@ public class PostController {
     public ResponseEntity<PostDto> getPost(@PathVariable long id, Authentication auth) {
         Long userId = auth != null ? (Long) auth.getPrincipal() : null;
         return postService.getById(id)
+                .filter(p -> postService.canView(userId, p))
                 .map(p -> postService.toDto(p, userId))
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{id}/comments")
-    public ResponseEntity<List<CommentDto>> getComments(@PathVariable long id) {
+    public ResponseEntity<List<CommentDto>> getComments(@PathVariable long id, Authentication auth) {
+        Long userId = auth != null ? (Long) auth.getPrincipal() : null;
+        if (postService.getById(id).filter(p -> postService.canView(userId, p)).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         List<CommentDto> comments = commentService.getForPost(id).stream()
                 .map(commentService::toDto)
                 .toList();

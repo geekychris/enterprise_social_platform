@@ -273,15 +273,7 @@ public class FeedService {
     }
 
     private boolean isVisible(PostEntity post, long viewerId, List<Long> viewerGroupIds) {
-        String vis = post.getVisibility();
-        if (Visibility.PUBLIC.name().equals(vis)) return true;
-        if (post.getAuthorId().equals(viewerId)) return true;
-        if (Visibility.PRIVATE.name().equals(vis)) return false;
-        if (Visibility.TEAM_VISIBLE.name().equals(vis) || Visibility.RESTRICTED.name().equals(vis)) {
-            if (post.getTargetId() != null && viewerGroupIds.contains(post.getTargetId())) {
-                return true;
-            }
-        }
-        return false;
+        // SOCENT-6: one read check; the feed no longer has its own visibility rules.
+        return postService.canView(viewerId, post);
     }
 }

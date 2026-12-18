@@ -46,8 +46,9 @@ public class QueryController {
 
     @QueryMapping
     public UserDto user(@Argument long id) {
+        Long viewer = getCurrentUserId();
         return userService.getById(id)
-                .map(userService::toDto)
+                .map(u -> userService.toDtoFor(u, viewer))
                 .orElse(null);
     }
 
@@ -55,6 +56,7 @@ public class QueryController {
     public PostDto post(@Argument long id) {
         Long currentUserId = getCurrentUserId();
         return postService.getById(id)
+                .filter(p -> postService.canView(currentUserId, p))
                 .map(p -> postService.toDto(p, currentUserId))
                 .orElse(null);
     }
@@ -89,6 +91,7 @@ public class QueryController {
 
     @SchemaMapping(typeName = "Post", field = "comments")
     public List<CommentDto> postComments(PostDto post) {
+        if (!canViewPostId(post.id())) return List.of();
         return commentService.getForPost(post.id()).stream()
                 .map(commentService::toDto)
                 .toList();
@@ -96,9 +99,8 @@ public class QueryController {
 
     @SchemaMapping(typeName = "Post", field = "attachments")
     public List<AttachmentDto> postAttachments(PostDto post) {
-        return attachmentRepository.findByOwnerId(post.id()).stream()
-                .map(attachmentService::toDto)
-                .toList();
+        if (!canViewPostId(post.id())) return List.of();
+        return post.attachments() != null ? post.attachments() : List.of();
     }
 
     @SchemaMapping(typeName = "Post", field = "reactionCounts")
@@ -111,6 +113,20 @@ public class QueryController {
     @SchemaMapping(typeName = "Comment", field = "author")
     public UserSummaryDto commentAuthor(CommentDto comment) {
         return comment.author();
+    }
+
+    /** Per-request memo so a list of posts costs one check per post, not one per field. */
+    private boolean canViewPostId(long postId) {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        String key = "socent6.canView." + postId;
+        if (attrs != null) {
+            Object cached = attrs.getAttribute(key, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+            if (cached instanceof Boolean b) return b;
+        }
+        Long viewer = getCurrentUserId();
+        boolean ok = postService.getById(postId).filter(p -> postService.canView(viewer, p)).isPresent();
+        if (attrs != null) attrs.setAttribute(key, ok, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        return ok;
     }
 
     private Long getCurrentUserId() {
