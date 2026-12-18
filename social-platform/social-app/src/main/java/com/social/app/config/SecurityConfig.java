@@ -85,8 +85,7 @@ public class SecurityConfig {
         auth
                 .requestMatchers("/api/settings/**").permitAll()
                 .requestMatchers("/api/v1/**").permitAll()
-                .requestMatchers("/graphql").permitAll()
-                .requestMatchers("/graphiql").permitAll()
+                .requestMatchers("/graphql", "/graphql/**", "/graphiql", "/graphiql/**").authenticated()
                 .requestMatchers("/uploads/**").permitAll()
                 .requestMatchers("/api/media/**").permitAll()
                 .requestMatchers("/api/branding").permitAll()
