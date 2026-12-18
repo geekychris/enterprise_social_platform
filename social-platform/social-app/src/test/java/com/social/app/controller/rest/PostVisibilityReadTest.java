@@ -1,8 +1,14 @@
 package com.social.app.controller.rest;
 
+import com.social.app.persistence.entity.CommentEntity;
+import com.social.app.persistence.entity.MembershipEntity;
 import com.social.app.persistence.entity.PostEntity;
+import com.social.app.persistence.repository.*;
+import com.social.app.service.AttachmentService;
 import com.social.app.service.CommentService;
 import com.social.app.service.PostService;
+import com.social.core.dto.PostDto;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -14,43 +20,114 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * SOCENT-6: member 1 must not read member 2's PRIVATE post, or its comments, over REST.
- * Today GET /api/posts/{id} and /{id}/comments answer 200 to any signed-in member.
+ * SOCENT-6: member 1 reading member 2's posts over REST, with the real PostService.canView
+ * (only repositories are mocked) so a denial and an allowance are both exercised.
  */
 class PostVisibilityReadTest {
 
-    private final PostService posts = Mockito.mock(PostService.class);
-    private final CommentService comments = Mockito.mock(CommentService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new PostController(posts, comments)).build();
+    private final PostRepository postRepo = mock(PostRepository.class);
+    private final CommentRepository commentRepo = mock(CommentRepository.class);
+    private final MembershipRepository memberships = mock(MembershipRepository.class);
+    private final PageMembershipRepository pages = mock(PageMembershipRepository.class);
+    private final FollowRepository follows = mock(FollowRepository.class);
+    private final CommentService comments = mock(CommentService.class);
+    private final AttachmentService attachments = mock(AttachmentService.class);
+    private PostService posts;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        posts = Mockito.spy(new PostService(postRepo, null, commentRepo, null, null, null, null, null, null, null,
+                null, null, null, null, memberships, pages, follows));
+        doReturn(mock(PostDto.class)).when(posts).toDto(any(), any());
+        when(comments.getForPost(anyLong())).thenReturn(List.of());
+        mvc = MockMvcBuilders.standaloneSetup(new PostController(posts, comments),
+                new AttachmentController(attachments, posts)).build();
+    }
 
     private UsernamePasswordAuthenticationToken member(long id) {
         return new UsernamePasswordAuthenticationToken(id, null, List.of());
     }
 
-    private void privatePostByMember2() {
+    private PostEntity post(long id, String vis, String targetType, Long targetId) {
         PostEntity p = new PostEntity();
-        p.setId(100L);
+        p.setId(id);
         p.setAuthorId(2L);
-        p.setVisibility("PRIVATE");
-        when(posts.getById(100L)).thenReturn(Optional.of(p));
-        when(posts.toDto(any(), any())).thenReturn(Mockito.mock(com.social.core.dto.PostDto.class));
-        when(comments.getForPost(anyLong())).thenReturn(List.of());
+        p.setVisibility(vis);
+        p.setTargetType(targetType);
+        p.setTargetId(targetId);
+        when(postRepo.findById(id)).thenReturn(Optional.of(p));
+        return p;
     }
 
     @Test
     void otherMembersPrivatePostIs404() throws Exception {
-        privatePostByMember2();
+        post(100L, "PRIVATE", null, null);
         mvc.perform(get("/api/posts/100").principal(member(1L))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/posts/100/comments").principal(member(1L))).andExpect(status().isNotFound());
     }
 
     @Test
-    void otherMembersPrivatePostCommentsAre404() throws Exception {
-        privatePostByMember2();
-        mvc.perform(get("/api/posts/100/comments").principal(member(1L))).andExpect(status().isNotFound());
+    void authorReadsOwnPrivatePost() throws Exception {
+        post(100L, "PRIVATE", null, null);
+        mvc.perform(get("/api/posts/100").principal(member(2L))).andExpect(status().isOk());
+    }
+
+    @Test
+    void otherMembersPublicPostAndCommentsAre200() throws Exception {
+        post(101L, "PUBLIC", null, null);
+        mvc.perform(get("/api/posts/101").principal(member(1L))).andExpect(status().isOk());
+        mvc.perform(get("/api/posts/101/comments").principal(member(1L))).andExpect(status().isOk());
+    }
+
+    @Test
+    void groupPostIs404ForNonMemberAnd200ForMember() throws Exception {
+        post(102L, "PUBLIC", "GROUP_FEED", 9L);
+        mvc.perform(get("/api/posts/102").principal(member(1L))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/posts/102/comments").principal(member(1L))).andExpect(status().isNotFound());
+        MembershipEntity m = new MembershipEntity();
+        m.setStatus("APPROVED");
+        when(memberships.findByUserIdAndGroupId(1L, 9L)).thenReturn(Optional.of(m));
+        mvc.perform(get("/api/posts/102").principal(member(1L))).andExpect(status().isOk());
+        mvc.perform(get("/api/posts/102/comments").principal(member(1L))).andExpect(status().isOk());
+    }
+
+    @Test
+    void teamPostIs404ForNonMember() throws Exception {
+        post(103L, "PUBLIC", "TEAM_FEED", 8L);
+        mvc.perform(get("/api/posts/103").principal(member(1L))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void attachmentOfPrivatePostIs404AndOfPublicPostIs200() throws Exception {
+        post(100L, "PRIVATE", null, null);
+        post(101L, "PUBLIC", null, null);
+        var hidden = new com.social.app.persistence.entity.AttachmentEntity();
+        hidden.setOwnerId(100L);
+        var shown = new com.social.app.persistence.entity.AttachmentEntity();
+        shown.setOwnerId(101L);
+        when(attachments.getById(7L)).thenReturn(Optional.of(hidden));
+        when(attachments.getById(8L)).thenReturn(Optional.of(shown));
+        when(attachments.toDto(any())).thenReturn(mock(com.social.core.dto.AttachmentDto.class));
+        mvc.perform(get("/api/attachments/7").principal(member(1L))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/attachments/8").principal(member(1L))).andExpect(status().isOk());
+    }
+
+    @Test
+    void canViewTargetFollowsPostAndComment() {
+        post(100L, "PRIVATE", null, null);
+        CommentEntity c = new CommentEntity();
+        c.setPostId(100L);
+        when(commentRepo.findById(500L)).thenReturn(Optional.of(c));
+        org.junit.jupiter.api.Assertions.assertFalse(posts.canViewTarget(1L, 100L));
+        org.junit.jupiter.api.Assertions.assertFalse(posts.canViewTarget(1L, 500L));
+        org.junit.jupiter.api.Assertions.assertTrue(posts.canViewTarget(2L, 500L));
+        // neither a post nor a comment (e.g. a user id): not gated here
+        org.junit.jupiter.api.Assertions.assertTrue(posts.canViewTarget(1L, 999L));
     }
 }

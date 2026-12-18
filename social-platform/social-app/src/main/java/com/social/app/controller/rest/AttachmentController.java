@@ -1,6 +1,7 @@
 package com.social.app.controller.rest;
 
 import com.social.app.service.AttachmentService;
+import com.social.app.service.PostService;
 import com.social.core.dto.AttachmentDto;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -14,9 +15,11 @@ import java.io.IOException;
 public class AttachmentController {
 
     private final AttachmentService attachmentService;
+    private final PostService postService;
 
-    public AttachmentController(AttachmentService attachmentService) {
+    public AttachmentController(AttachmentService attachmentService, PostService postService) {
         this.attachmentService = attachmentService;
+        this.postService = postService;
     }
 
     @PostMapping("/upload")
@@ -28,8 +31,10 @@ public class AttachmentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<AttachmentDto> getAttachment(@PathVariable long id) {
+    public ResponseEntity<AttachmentDto> getAttachment(@PathVariable long id, Authentication auth) {
+        Long viewer = auth != null ? (Long) auth.getPrincipal() : null;
         return attachmentService.getById(id)
+                .filter(a -> postService.canViewAttachmentOwner(viewer, a.getOwnerId()))
                 .map(attachmentService::toDto)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

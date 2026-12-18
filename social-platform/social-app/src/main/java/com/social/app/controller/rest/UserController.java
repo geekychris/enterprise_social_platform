@@ -56,9 +56,10 @@ public class UserController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<UserDto>> searchUsers(@RequestParam("q") String query) {
+    public ResponseEntity<List<UserDto>> searchUsers(@RequestParam("q") String query, Authentication auth) {
+        Long viewer = auth != null ? (Long) auth.getPrincipal() : null;
         List<UserDto> results = userService.search(query).stream()
-                .map(userService::toDto)
+                .map(e -> userService.toDtoFor(e, viewer))
                 .toList();
         return ResponseEntity.ok(results);
     }

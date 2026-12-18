@@ -177,6 +177,13 @@ public class PostService {
                 .orElse(true);
     }
 
+    /** Attachment read check: follows its post; an attachment not yet on a post is visible only to its uploader. */
+    public boolean canViewAttachmentOwner(Long viewerId, Long ownerId) {
+        if (viewerId == null || ownerId == null) return false;
+        if (viewerId.equals(ownerId)) return true;
+        return postRepository.findById(ownerId).map(p -> canView(viewerId, p)).orElse(false);
+    }
+
     /** The post if it exists and the viewer may read it. */
     public Optional<PostEntity> getVisible(long id, Long viewerId) {
         return postRepository.findById(id).filter(p -> canView(viewerId, p));

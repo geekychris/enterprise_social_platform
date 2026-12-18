@@ -117,9 +117,18 @@ public class QueryController {
         return comment.author();
     }
 
+    /** Per-request memo so a list of posts costs one check per post, not one per field. */
     private boolean canViewPostId(long postId) {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        String key = "socent6.canView." + postId;
+        if (attrs != null) {
+            Object cached = attrs.getAttribute(key, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+            if (cached instanceof Boolean b) return b;
+        }
         Long viewer = getCurrentUserId();
-        return postService.getById(postId).filter(p -> postService.canView(viewer, p)).isPresent();
+        boolean ok = postService.getById(postId).filter(p -> postService.canView(viewer, p)).isPresent();
+        if (attrs != null) attrs.setAttribute(key, ok, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        return ok;
     }
 
     private Long getCurrentUserId() {

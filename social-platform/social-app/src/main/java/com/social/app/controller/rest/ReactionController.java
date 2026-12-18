@@ -79,6 +79,9 @@ public class ReactionController {
     public ResponseEntity<List<ReactorDto>> getReactors(@PathVariable long targetId,
                                                          Authentication auth) {
         long userId = (Long) auth.getPrincipal();
+        if (!postService.canViewTarget(userId, targetId)) {
+            return ResponseEntity.notFound().build();
+        }
         return ResponseEntity.ok(reactionService.getReactors(targetId, userId));
     }
 
@@ -90,7 +93,10 @@ public class ReactionController {
     }
 
     @GetMapping("/aoee/{targetId}/likers")
-    public ResponseEntity<Map<String, Object>> getAoeeLikers(@PathVariable long targetId) {
+    public ResponseEntity<Map<String, Object>> getAoeeLikers(@PathVariable long targetId, Authentication auth) {
+        if (!postService.canViewTarget((Long) auth.getPrincipal(), targetId)) {
+            return ResponseEntity.notFound().build();
+        }
         List<Long> likerIds = aoeeGraphClient.getNeighbors(targetId, "LIKES");
         long count = aoeeGraphClient.count(targetId, "LIKES");
         return ResponseEntity.ok(Map.of(
@@ -113,7 +119,11 @@ public class ReactionController {
     }
 
     @GetMapping("/aoee/{targetId}/check/{userId}")
-    public ResponseEntity<Map<String, Object>> checkAoeeLike(@PathVariable long targetId, @PathVariable long userId) {
+    public ResponseEntity<Map<String, Object>> checkAoeeLike(@PathVariable long targetId, @PathVariable long userId,
+                                                             Authentication auth) {
+        if (!postService.canViewTarget((Long) auth.getPrincipal(), targetId)) {
+            return ResponseEntity.notFound().build();
+        }
         boolean exists = aoeeGraphClient.contains(userId, "LIKES", targetId);
         return ResponseEntity.ok(Map.of(
             "targetId", targetId,
