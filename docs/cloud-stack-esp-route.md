@@ -37,7 +37,9 @@ All on mp2 (kubectl on the mp cluster), from a checkout of this repo at the merg
    the Access console.
 2. **Build**: `scripts/build-images-mp.sh`. It refuses a dirty tree, runs the tests, pushes
    `localhost:32000/worksphere/{social-app,frontend,ws-gateway}:<12-char sha>` and prints the sha.
-3. **Deploy**: `scripts/deploy-mp.sh <sha>`. It checks that the images and Secrets exist, applies social-app, ws-gateway
+3. **Deploy**: once, `scripts/create-kafka-topics-mp.sh` (WorkSphere's topics on the SaaS pack's Kafka, which has
+   auto-create off). Then `scripts/deploy-mp.sh <sha>`. It checks that the images, Secrets and topics exist, applies Redis
+   (`k8s/redis.yaml`: cache and pub/sub only, ClusterIP, NetworkPolicy, no persistence), then social-app, ws-gateway
    and frontend (frontend gets NodePort 30080 with the Local policy, social-app is ClusterIP), and waits for the
    rollouts. Then check `curl -sI http://mp2.local:30080/` (200) and
    `kubectl -n worksphere logs deploy/social-app | grep -i oidc` (discovery fetched, no crash loop).
