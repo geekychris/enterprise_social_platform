@@ -111,7 +111,23 @@ class PostVisibilityReadTest {
         a.setOwnerId(uploader);
         when(attachments.getById(id)).thenReturn(Optional.of(a));
         doReturn(List.of(postIds)).when(posts).postIdsForAttachment(id);
+        doReturn(List.of()).when(posts).commentPostIdsForAttachment(id);
+        doReturn(false).when(posts).isMessageAttachmentReadable(any(), org.mockito.ArgumentMatchers.eq(id));
         return a;
+    }
+
+    @Test
+    void messageAndCommentAttachmentsFollowTheirContainer() throws Exception {
+        post(100L, "PRIVATE", null, null);
+        attachment(20L, 2L);                       // on a message viewer 1 takes part in
+        doReturn(true).when(posts).isMessageAttachmentReadable(1L, 20L);
+        attachment(21L, 2L);                       // on a message viewer 1 is not part of
+        attachment(22L, 2L);                       // on a comment of a private post
+        doReturn(List.of(100L)).when(posts).commentPostIdsForAttachment(22L);
+        when(attachments.toDto(any())).thenReturn(mock(com.social.core.dto.AttachmentDto.class));
+        mvc.perform(get("/api/attachments/20").principal(member(1L))).andExpect(status().isOk());
+        mvc.perform(get("/api/attachments/21").principal(member(1L))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/attachments/22").principal(member(1L))).andExpect(status().isNotFound());
     }
 
     @Test

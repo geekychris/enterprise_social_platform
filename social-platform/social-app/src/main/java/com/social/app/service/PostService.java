@@ -192,9 +192,29 @@ public class PostService {
      */
     public boolean canViewAttachment(Long viewerId, long attachmentId, Long uploaderId) {
         if (viewerId == null) return false;
+        if (viewerId.equals(uploaderId)) return true;
         List<Long> postIds = postIdsForAttachment(attachmentId);
-        if (postIds.isEmpty()) return viewerId.equals(uploaderId);
-        return postIds.stream().anyMatch(pid -> postRepository.findById(pid).filter(p -> canView(viewerId, p)).isPresent());
+        List<Long> commentPostIds = commentPostIdsForAttachment(attachmentId);
+        boolean onPost = !postIds.isEmpty() || !commentPostIds.isEmpty();
+        boolean onMessage = isMessageAttachmentReadable(viewerId, attachmentId);
+        if (onPost && java.util.stream.Stream.concat(postIds.stream(), commentPostIds.stream())
+                .anyMatch(pid -> postRepository.findById(pid).filter(p -> canView(viewerId, p)).isPresent())) return true;
+        return onMessage;
+    }
+
+    /** Post ids of the comments an attachment is attached to (comment_attachments); the attachment follows that post. */
+    public List<Long> commentPostIdsForAttachment(long attachmentId) {
+        return jdbc.queryForList("SELECT c.post_id FROM comment_attachments ca JOIN comments c ON c.id = ca.comment_id "
+                + "WHERE ca.attachment_id = ?", Long.class, attachmentId);
+    }
+
+    /** True when the attachment is on a message of a conversation (or direct message) the viewer takes part in. */
+    public boolean isMessageAttachmentReadable(Long viewerId, long attachmentId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM message_attachments ma JOIN messages m ON m.id = ma.message_id "
+                + "WHERE ma.attachment_id = ? AND (m.sender_id = ? OR m.recipient_id = ? OR EXISTS ("
+                + "SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = m.conversation_id AND cp.user_id = ?))",
+                Integer.class, attachmentId, viewerId, viewerId, viewerId);
+        return n != null && n > 0;
     }
 
     /** The post if it exists and the viewer may read it. */

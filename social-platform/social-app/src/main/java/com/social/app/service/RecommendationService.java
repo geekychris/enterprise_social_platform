@@ -44,12 +44,15 @@ public class RecommendationService {
     private final FollowRepository followRepository;
     private final MembershipRepository membershipRepository;
     private final AoeeGraphClient aoeeGraphClient;
+    private final PostService postService;
 
     public RecommendationService(PostRepository postRepository,
                                   ReactionRepository reactionRepository,
                                   FollowRepository followRepository,
                                   MembershipRepository membershipRepository,
-                                  AoeeGraphClient aoeeGraphClient) {
+                                  AoeeGraphClient aoeeGraphClient,
+                                  PostService postService) {
+        this.postService = postService;
         this.postRepository = postRepository;
         this.reactionRepository = reactionRepository;
         this.followRepository = followRepository;
@@ -91,7 +94,8 @@ public class RecommendationService {
             if (!excludePostIds.contains(post.getId())
                     && !followedUserIds.contains(post.getAuthorId())
                     && post.getAuthorId() != userId
-                    && "PUBLIC".equals(post.getVisibility())) {
+                    && "PUBLIC".equals(post.getVisibility())
+                    && postService.canView(userId, post)) {
                 uniqueCandidates.putIfAbsent(post.getId(), post);
             }
         }
