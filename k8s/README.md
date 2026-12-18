@@ -48,10 +48,18 @@ docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
    social-app takes the issuer (`https://auth.hitorro.com`) and client id from its manifest and the secret from that Secret.
 2. **Build**: `scripts/build-images-mp.sh` builds social-app, frontend and ws-gateway, tags them with the 12-char git sha
    of HEAD, pushes them, and prints the tag. It refuses a dirty tree.
-3. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry and the Secrets have their keys, applies
-   social-app, ws-gateway and frontend (the uploads PV/PVC are skipped; no ingress), then waits for the rollouts.
+3. **Kafka topics** (once): `scripts/create-kafka-topics-mp.sh` makes WorkSphere's 14 topics on the SaaS pack's Kafka
+   (namespace saaspack, auto-create off; 4 partitions, replication 1, 30-day retention). social-app reaches it at
+   `kafka.saaspack.svc.cluster.local:29092` (the in-cluster listener; `deploy-mp.sh` sets `KAFKA_SERVERS`).
+4. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry, the Secrets have their keys and the
+   Kafka topics exist, applies Redis (`k8s/redis.yaml`) and then social-app, ws-gateway and frontend (the uploads PV/PVC
+   are skipped; no ingress), then waits for the rollouts.
 
-**Scope**: only social-app, frontend and ws-gateway are sha-tagged and deployed by `deploy-mp.sh`.
+**Redis** is a cache and a pub/sub bus (L2 cache, precomputed feeds with a Postgres fallback, WebSocket broadcast), so it
+keeps nothing: no AOF or snapshots, emptyDir, `allkeys-lru`. ClusterIP only, pinned `redis:7.4.2-alpine`, non-root, and
+a NetworkPolicy (`redis-from-app`) that admits only social-app and ws-gateway pods. A restart costs a cold cache.
+
+**Scope**: only social-app, frontend and ws-gateway are sha-tagged and deployed by `deploy-mp.sh` (plus Redis, pinned).
 aoee, datagen, support-bot, slash-commands and spark-consumer still reference `:latest` and are not touched by the
 script; they keep running as deployed until they get the same treatment.
 
@@ -137,7 +145,7 @@ Both use `hostPath` volumes with `Retain` reclaim policy — data persists acros
 | Service | Image | Port | Purpose |
 |---------|-------|------|---------|
 | PostgreSQL | postgres:16 | 5432 | Primary database |
-| Redis | redis:7-alpine | 6379 | Caching (L2), Pub/Sub for WebSocket broadcast, feed sorted sets |
+| Redis | redis:7.4.2-alpine | 6379 | Caching (L2), Pub/Sub for WebSocket broadcast, feed sorted sets |
 | Kafka | bitnami/kafka:3.7 | 9092 | Event streaming (message events, feed fan-out, reactions) |
 | OpenSearch | opensearchproject/opensearch:2 | 9200 | Full-text search |
 | Ollama | ollama/ollama | 11434 | AI/LLM for Roid bot and summarization |
