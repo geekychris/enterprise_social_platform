@@ -59,12 +59,10 @@ public class AppRegistryController {
 
     @PostMapping("/install")
     public ResponseEntity<?> installApp(@RequestBody Map<String, Object> body,
-                                         @RequestHeader(value = "X-Debug-User-Id", required = false) String debugUserId,
                                          Authentication auth) {
+        // The signed-in user only: X-Debug-User-Id is honoured by DebugAuthFilter under local-auth, never here.
         long userId;
-        if (debugUserId != null) {
-            userId = Long.parseLong(debugUserId);
-        } else if (auth != null && auth.getPrincipal() instanceof Long) {
+        if (auth != null && auth.getPrincipal() instanceof Long) {
             userId = (Long) auth.getPrincipal();
         } else {
             return ResponseEntity.status(401).body(Map.of("error", "Not authenticated"));
@@ -91,12 +89,9 @@ public class AppRegistryController {
      */
     @GetMapping("/my-installations")
     public ResponseEntity<?> getMyInstallations(
-            @RequestHeader(value = "X-Debug-User-Id", required = false) String debugUserId,
             Authentication auth) {
         long userId;
-        if (debugUserId != null) {
-            userId = Long.parseLong(debugUserId);
-        } else if (auth != null && auth.getPrincipal() instanceof Long) {
+        if (auth != null && auth.getPrincipal() instanceof Long) {
             userId = (Long) auth.getPrincipal();
         } else {
             return ResponseEntity.ok(List.of());
