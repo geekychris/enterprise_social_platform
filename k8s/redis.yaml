@@ -1,3 +1,9 @@
+# Redis for WorkSphere: a cache and a pub/sub bus only, so it keeps nothing on disk.
+# - social-app: L2 cache (CacheService, 5-minute TTLs), precomputed feed sorted sets (FeedService falls back to
+#   Postgres when a feed is missing) and message broadcast (MessageBroadcastService).
+# - ws-gateway: pub/sub relay to WebSocket clients (RedisMessageRelay). Sessions are not stored here.
+# Losing it on a restart costs a cold cache, never data: no AOF, no RDB snapshots, emptyDir, allkeys-lru.
+# ClusterIP only (no NodePort, no hostPort); the NetworkPolicy below admits social-app and ws-gateway only.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,12 +19,19 @@ spec:
       labels:
         app: redis
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: redis
-          image: redis:7-alpine
+          image: redis:7.4.2-alpine
           ports:
             - containerPort: 6379
-          command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+          command: ["redis-server", "--appendonly", "no", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
             - name: redis-data
               mountPath: /data
@@ -27,16 +40,22 @@ spec:
               command: ["redis-cli", "ping"]
             initialDelaySeconds: 5
             periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 20
           resources:
             requests:
               memory: "128Mi"
               cpu: "100m"
             limits:
-              memory: "512Mi"
+              memory: "384Mi"
               cpu: "500m"
       volumes:
         - name: redis-data
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi
 ---
 apiVersion: v1
 kind: Service
@@ -44,8 +63,29 @@ metadata:
   name: redis
   namespace: worksphere
 spec:
+  type: ClusterIP
   selector:
     app: redis
   ports:
     - port: 6379
       targetPort: 6379
+---
+# Only WorkSphere's own app pods reach Redis (it has no password).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-from-app
+  namespace: worksphere
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [social-app, ws-gateway]}
+      ports:
+        - protocol: TCP
+          port: 6379
