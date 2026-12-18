@@ -213,10 +213,11 @@ Create an OIDC client with:
 |---|---|---|
 | `OIDC_ISSUER_URI` | yes | Issuer, e.g. `https://auth.hitorro.com` (discovery at `/.well-known/openid-configuration`; fetched at startup) |
 | `OIDC_CLIENT_ID` | yes | Client id from the Access console |
-| `OIDC_CLIENT_SECRET` | yes | Client secret (k8s Secret `worksphere-secrets`, keys `oidc-issuer-uri`, `oidc-client-id`, `oidc-client-secret`) |
+| `OIDC_CLIENT_SECRET` | yes | Client secret (k8s Secret `worksphere-access-oidc`, key `client-secret`, made by `scripts/register-access-app.sh`) |
 | `OIDC_ROLE_CLAIM` | no (`roles`) | Claim holding roles: array, space/comma string, or dotted path (`realm_access.roles`) |
 | `OIDC_SCOPES` | no (`openid,profile,email`) | Comma-separated scopes requested. Add the scope that releases the role claim if the provider needs one (otherwise every login is refused) |
 | `OIDC_MEMBER_ROLE` / `OIDC_ADMIN_ROLE` | no (`member` / `admin`) | Role names |
+| `PROXY_AUTH_ENABLED` / `PROXY_AUTH_SECRET` | no (`false` / empty) | Honour `X-Cloudstack-*` identity headers from the cloud-stack proxy, only with its shared secret (`X-Cloudstack-Proxy-Secret`). Any such header without it gets 401. Enabled with an empty secret fails startup |
 | `SOCIAL_JWT_SECRET` | yes | Signs the app JWT (>= 32 bytes) |
 
 There are deliberately **no defaults** for the issuer or client: the app refuses to start without them. The default

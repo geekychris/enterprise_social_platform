@@ -18,8 +18,8 @@ spec:
     spec:
       containers:
         - name: ws-gateway
-          image: worksphere/ws-gateway:latest
-          imagePullPolicy: Never
+          image: localhost:32000/worksphere/ws-gateway:GIT_SHA
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8090
           env:

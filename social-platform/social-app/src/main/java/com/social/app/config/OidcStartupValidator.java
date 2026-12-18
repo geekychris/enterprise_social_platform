@@ -31,6 +31,13 @@ public class OidcStartupValidator implements InitializingBean {
                 missing.add(key);
             }
         }
+        if (Boolean.parseBoolean(env.getProperty("social.proxy-auth.enabled", "false"))) {
+            String s = env.getProperty("social.proxy-auth.secret");
+            if (s == null || s.isBlank()) {
+                throw new IllegalStateException("PROXY_AUTH_ENABLED is true but PROXY_AUTH_SECRET is empty: "
+                        + "set the shared secret the cloud-stack proxy sends, or disable proxy auth.");
+            }
+        }
         if (!missing.isEmpty()) {
             throw new IllegalStateException("OIDC is not configured: set OIDC_ISSUER_URI, OIDC_CLIENT_ID and "
                     + "OIDC_CLIENT_SECRET (missing: " + missing + "), or run with SPRING_PROFILES_ACTIVE=local-auth "
