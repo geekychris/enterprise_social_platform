@@ -25,7 +25,8 @@ class WebSocketEndpointAuthTest {
                 mock(StompWebSocketEndpointRegistration.class, Answers.RETURNS_SELF);
         when(registry.addEndpoint("/ws")).thenReturn(endpoint);
 
-        new WebSocketConfig().registerStompEndpoints(registry);
+        new WebSocketConfig(mock(WebSocketAuthInterceptor.class), mock(WebSocketSubscriptionInterceptor.class),
+                new String[] {"http://localhost:*"}).registerStompEndpoints(registry);
 
         ArgumentCaptor<HandshakeInterceptor> interceptors = ArgumentCaptor.forClass(HandshakeInterceptor.class);
         verify(endpoint, atLeastOnce()).addInterceptors(interceptors.capture());

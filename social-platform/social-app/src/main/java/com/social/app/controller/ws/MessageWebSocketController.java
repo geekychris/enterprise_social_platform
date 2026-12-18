@@ -46,6 +46,7 @@ public class MessageWebSocketController {
     public void typing(@DestinationVariable long conversationId,
                        SimpMessageHeaderAccessor headerAccessor) {
         long userId = getUserId(headerAccessor);
+        conversationService.verifyParticipant(conversationId, userId);
         try {
             broadcastService.broadcastTyping(conversationId, userId, "User");
         } catch (Exception e) {
