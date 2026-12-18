@@ -10,9 +10,10 @@
 #
 # Run where kubectl points at the mp cluster (or on an mp node) and where ssh to the site's cloud-stack
 # host works (OIDC_CLOUDSTACK_SSH in cloud-stack deploy/sites/home.env). --render prints the registration
-# JSON and contacts nothing. Roles: member, admin. The app is not behind the cloud-stack proxy (it does its
-# own OIDC sign-in on the microk8s ingress), so it lists no proxy routes: a grant for the app admits the
-# person at login, token exchange and userinfo. To rotate the secret: delete Secret
+# JSON and contacts nothing. Roles: member, admin. esp.hitorro.com is behind the cloud-stack proxy (the
+# esp route in cloud-stack's infra/inventory.yaml, docs/cloud-stack-esp-route.md); the app still does its own
+# OIDC sign-in, so the registration lists the route for the host and a grant for the app admits the person at
+# login, token exchange and userinfo. DO NOT RUN until Chris switches over (SOCENT-4). To rotate the secret: delete Secret
 # worksphere/worksphere-access-oidc, rerun this script, then restart social-app.
 # REGISTRATION_ID must match spring.security.oauth2.client.registration.<id> in application.yml.
 set -euo pipefail
@@ -44,8 +45,8 @@ on() { shift; bash -c "$1"; }
 oidc_settings
 
 REDIRECT_URI="https://${APP_HOST}/login/oauth2/code/${REGISTRATION_ID}"
-JSON=$(printf '{"name":"Hitorro WorkSphere","roles":["member","admin"],"routes":[],"redirectUris":["%s"],"postLogoutRedirectUris":["https://%s/"],"public":false}' \
-  "$REDIRECT_URI" "$APP_HOST")
+JSON=$(printf '{"name":"Hitorro WorkSphere","roles":["member","admin"],"routes":["%s"],"redirectUris":["%s"],"postLogoutRedirectUris":["https://%s/"],"public":false}' \
+  "$APP_HOST" "$REDIRECT_URI" "$APP_HOST")
 
 if [ "${1:-}" = --render ]; then echo "$JSON"; exit 0; fi
 [ $# -eq 0 ] || die "usage: $0 [--render]"

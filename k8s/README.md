@@ -49,9 +49,9 @@ docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
 2. **Build**: `scripts/build-images-mp.sh` builds social-app, frontend and ws-gateway, tags them with the 12-char git sha
    of HEAD, pushes them, and prints the tag. It refuses a dirty tree.
 3. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry and the Secrets have their keys, applies
-   social-app, ws-gateway, frontend and the ingress (the uploads PV/PVC are skipped), then waits for the rollouts.
+   social-app, ws-gateway and frontend (the uploads PV/PVC are skipped; no ingress), then waits for the rollouts.
 
-**Scope**: only social-app, frontend and ws-gateway (plus the ingress) are sha-tagged and deployed by `deploy-mp.sh`.
+**Scope**: only social-app, frontend and ws-gateway are sha-tagged and deployed by `deploy-mp.sh`.
 aoee, datagen, support-bot, slash-commands and spark-consumer still reference `:latest` and are not touched by the
 script; they keep running as deployed until they get the same treatment.
 
@@ -63,11 +63,25 @@ back-channel setting to `social-app.yaml`.
 **Rollback**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are still in the registry but are not
 OIDC-aware; rolling back to them also brings back the old auth.
 
-**Ingress**: `esp.hitorro.com` stays on the mp cluster's microk8s ingress (`ingressClassName: public`), not the cloud-stack
-proxy. The app does its own OIDC sign-in, so `exposure: login` would add a second gate. This is the default pending
-confirmation from Chris; the scripts do not depend on it. The ingress has no TLS block. `deploy-mp.sh` refuses to
-apply it over a live ingress that has one (`ALLOW_TLS_DROP=1` overrides): copy the `tls:` block from
-`kubectl -n worksphere get ingress worksphere-ingress -o yaml` into `k8s/ingress.yaml` first.
+**Exposure (decided by Chris, 2026-12-17)**: `esp.hitorro.com` goes behind the cloud-stack proxy like Procure: TLS from
+the proxy's wildcard certificate, upstream the existing frontend NodePort **30080** (nginx forwards `/api`, `/oauth2`,
+`/login/oauth2`, `/graphql`, `/uploads` to social-app; no new NodePort). `k8s/ingress.yaml` has no host rule, class or
+TLS for esp and `deploy-mp.sh` does not apply it. The `esp` inventory stanza and its regeneration are in
+`docs/cloud-stack-esp-route.md` (cloud-stack is a separate repo). The app still does its own OIDC sign-in.
+Limitation: the frontend nginx does not proxy `/ws`, so the WebSocket gateway is not reachable through this upstream
+until a route for it is agreed (no NodePort exists for ws-gateway).
+
+**Proxy identity headers**: social-app only honours `X-Cloudstack-*` headers that come with the proxy's shared secret
+(`X-Cloudstack-Proxy-Secret`, constant-time compared); any such header without it, or while `PROXY_AUTH_ENABLED=false`
+(the default), is answered 401. The secret is Secret `worksphere-proxy-auth` key `shared-secret` (optional, so old pods
+and Secrets keep working):
+`kubectl -n worksphere create secret generic worksphere-proxy-auth --from-literal=shared-secret="$(openssl rand -base64 48)"`.
+Rotate by replacing the Secret, giving the proxy the new value, and restarting social-app.
+
+**Switch-over (needs Chris; not done by this PR)**: 1. create the proxy secret; 2. merge the cloud-stack `esp` route and
+regenerate INFRA_INVENTORY.md; 3. `scripts/register-access-app.sh`; 4. `scripts/build-images-mp.sh` then
+`scripts/deploy-mp.sh <sha>`; 5. set `PROXY_AUTH_ENABLED=true` only if the proxy forwards identity headers; 6. verify the
+redirect chain from outside the LAN; 7. remove the old microk8s ingress for esp.hitorro.com and repoint DNS.
 
 Tests (no cluster needed): `python3 scripts/tests/test_k8s_manifests.py`, `bash scripts/tests/test_register_access_app.sh`,
 `bash scripts/tests/test_build_deploy.sh`.

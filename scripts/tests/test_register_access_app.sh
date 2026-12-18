@@ -16,8 +16,8 @@ export CLOUD_STACK_DIR=$CS
 # 1. render prints the registration and contacts nothing
 out=$("$SCRIPT" --render 2>&1); rc=$?
 [ $rc -eq 0 ] && ok "--render exits 0" || fail "--render exit $rc: $out"
-python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["roles"]==["member","admin"]; assert d["redirectUris"]==["https://esp.hitorro.com/login/oauth2/code/hitorro"]; assert d["public"] is False; assert "secretSha256" not in d' "$out" \
-  && ok "render: roles member+admin, redirect URI, confidential, no hash" || fail "render JSON wrong: $out"
+python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["roles"]==["member","admin"]; assert d["redirectUris"]==["https://esp.hitorro.com/login/oauth2/code/hitorro"]; assert d["public"] is False; assert d["routes"]==["esp.hitorro.com"]; assert "secretSha256" not in d' "$out" \
+  && ok "render: roles member+admin, redirect URI, proxy route, confidential, no hash" || fail "render JSON wrong: $out"
 [ ! -s "$LOG" ] && ok "--render calls nothing" || fail "--render called: $(cat "$LOG")"
 
 # 2. real run: secret made in the worksphere namespace first, then registered as enterprise-social

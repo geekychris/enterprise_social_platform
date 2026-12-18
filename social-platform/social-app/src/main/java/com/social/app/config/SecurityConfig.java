@@ -36,12 +36,23 @@ public class SecurityConfig {
         this.jwtAuthFilter = jwtAuthFilter;
     }
 
+    /** The proxy filter is added to the security chain only; keep the servlet container from also running it. */
+    @Bean
+    @Profile("!" + LOCAL_AUTH_PROFILE)
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<ProxyIdentityFilter> proxyIdentityFilterRegistration(
+            ProxyIdentityFilter filter) {
+        var reg = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        reg.setEnabled(false);
+        return reg;
+    }
+
     @Bean
     @Profile("!" + LOCAL_AUTH_PROFILE)
     public SecurityFilterChain oidcFilterChain(HttpSecurity http,
                                                ClientRegistrationRepository clients,
                                                OidcLoginSuccessHandler successHandler,
-                                               OidcLoginFailureHandler failureHandler) throws Exception {
+                                               OidcLoginFailureHandler failureHandler,
+                                               ProxyIdentityFilter proxyIdentityFilter) throws Exception {
         var resolver = new DefaultOAuth2AuthorizationRequestResolver(clients, "/oauth2/authorization");
         // Always use PKCE, even though this is a confidential client.
         resolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
@@ -60,6 +71,7 @@ public class SecurityConfig {
                         .authorizationEndpoint(a -> a.authorizationRequestResolver(resolver))
                         .successHandler(successHandler)
                         .failureHandler(failureHandler))
+                .addFilterBefore(proxyIdentityFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

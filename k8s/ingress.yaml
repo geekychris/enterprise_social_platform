@@ -14,11 +14,8 @@ metadata:
     nginx.ingress.kubernetes.io/session-cookie-name: "ws-affinity"
     nginx.ingress.kubernetes.io/session-cookie-path: "/ws"
 spec:
-  # mp cluster's microk8s ingress controller (class "public"); the app does its own OIDC
-  ingressClassName: public
   rules:
-    - host: esp.hitorro.com
-      http:
+    - http:
         paths:
           - path: /api
             pathType: Prefix
@@ -69,11 +66,3 @@ spec:
                 name: social-app
                 port:
                   number: 8080
-          # Everything not matched above is the SPA
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: frontend
-                port:
-                  number: 80

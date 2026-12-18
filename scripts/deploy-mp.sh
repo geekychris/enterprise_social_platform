@@ -5,9 +5,10 @@
 #
 # Needs: images pushed by build-images-mp.sh, and Secret worksphere-access-oidc
 # (key client-secret) from register-access-app.sh (social-app refuses to start without them, by design).
-# Applies only social-app, frontend, ws-gateway and the ingress. The uploads PV/PVC are
-# skipped: they already exist and a PV's hostPath is host-specific and immutable.
-# Refuses to run if the live ingress has TLS that k8s/ingress.yaml lacks (ALLOW_TLS_DROP=1 overrides).
+# Applies only social-app, frontend and ws-gateway. The uploads PV/PVC are skipped: they already exist
+# and a PV's hostPath is host-specific and immutable. No ingress is applied: esp.hitorro.com is served by
+# the cloud-stack proxy (TLS from its wildcard certificate) -> frontend NodePort 30080; see
+# docs/cloud-stack-esp-route.md. A leftover microk8s ingress from the March deploy is left alone.
 # Env: REGISTRY (localhost:32000), NAMESPACE (worksphere), ROLLOUT_TIMEOUT (300s).
 set -euo pipefail
 
@@ -32,19 +33,11 @@ check_key worksphere-access-oidc client-secret "run scripts/register-access-app.
 check_key worksphere-secrets jwt-secret "see k8s/README.md, Secrets"
 check_key worksphere-secrets postgres-password "see k8s/README.md, Secrets"
 
-# The ingress is applied wholesale: refuse to drop a TLS block the live one has (OIDC redirect URIs are https).
-live_tls=$(kubectl -n "$NAMESPACE" get ingress worksphere-ingress -o 'jsonpath={.spec.tls}' 2>/dev/null || true)
-if [ -n "$live_tls" ] && ! grep -q '^  tls:' "${K8S}/ingress.yaml" && [ "${ALLOW_TLS_DROP:-0}" != 1 ]; then
-  echo "live ingress terminates TLS ($live_tls) but k8s/ingress.yaml has no tls block: copy it from" >&2
-  echo "  kubectl -n ${NAMESPACE} get ingress worksphere-ingress -o yaml   (or set ALLOW_TLS_DROP=1)" >&2
-  exit 1
-fi
-
 render() { # drop PV/PVC documents, substitute the sha
   awk -v RS='\n---\n' -v ORS='\n---\n' '!/(^|\n)kind: PersistentVolume(Claim)?(\n|$)/' "$1" |
     sed "s/:GIT_SHA\$/:${SHA}/"
 }
-for f in social-app ws-gateway frontend ingress; do
+for f in social-app ws-gateway frontend; do
   render "${K8S}/${f}.yaml" | kubectl -n "$NAMESPACE" apply -f -
 done
 

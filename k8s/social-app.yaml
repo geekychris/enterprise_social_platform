@@ -92,6 +92,16 @@ spec:
                 secretKeyRef:
                   name: worksphere-access-oidc
                   key: client-secret
+            # cloud-stack proxy identity headers (SOCENT-4): off unless the proxy route is switched on.
+            # With it on, any X-Cloudstack-* header must come with this shared secret, else 401.
+            - name: PROXY_AUTH_ENABLED
+              value: "false"
+            - name: PROXY_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: worksphere-proxy-auth
+                  key: shared-secret
+                  optional: true
             # Optional: claim carrying roles (default "roles"), role names (member/admin)
             # - name: OIDC_ROLE_CLAIM
             #   value: "roles"

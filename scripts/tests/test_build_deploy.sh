@@ -38,7 +38,7 @@ assert_contains "$applied" "localhost:32000/worksphere/frontend:$SHA" "sha subst
 assert_contains "$applied" "localhost:32000/worksphere/ws-gateway:$SHA" "sha substituted (ws-gateway)"
 assert_absent "$applied" "GIT_SHA" "no placeholder left"
 assert_absent "$applied" "kind: PersistentVolume" "PV/PVC not re-applied"
-assert_contains "$applied" "host: esp.hitorro.com" "ingress applied"
+assert_absent "$applied" "kind: Ingress" "no ingress applied"
 for d in social-app frontend ws-gateway; do
   assert_contains "$(cat "$LOG")" "rollout status deployment/$d" "waits for $d"
 done
@@ -50,9 +50,8 @@ out=$(STUB_CURL_RC=22 "$W/scripts/deploy-mp.sh" "$SHA" 2>&1); rc=$?
 : >"$LOG"; out=$(STUB_KEYS= "$W/scripts/deploy-mp.sh" "$SHA" 2>&1); rc=$?
 [ $rc -ne 0 ] && ok "fails when Secret keys missing" || fail "missing Secret accepted"
 assert_absent "$(cat "$LOG")" " apply " "nothing applied without Secret keys"
-# live ingress with TLS that the repo ingress lacks: refuse, apply nothing
-rm -f "$T/applied.yaml"; out=$(STUB_TLS='[{"hosts":["esp.hitorro.com"],"secretName":"esp-tls"}]' "$W/scripts/deploy-mp.sh" abcdef012345 2>&1); rc=$?
-[ $rc -ne 0 ] && ok "refuses to drop live TLS" || fail "dropped live TLS"
-assert_contains "$out" "terminates TLS" "explains the TLS refusal"
-[ ! -e "$T/applied.yaml" ] && ok "nothing applied on TLS refusal" || fail "applied despite TLS"
+# no TLS guard any more: a live ingress with TLS does not stop the deploy, and none is queried
+: >"$LOG"; rm -f "$T/applied.yaml"; out=$(STUB_TLS='[{"hosts":["esp.hitorro.com"]}]' "$W/scripts/deploy-mp.sh" "$SHA" 2>&1); rc=$?
+[ $rc -eq 0 ] && ok "deploy ignores live ingress" || fail "deploy rc=$rc: $out"
+assert_absent "$(cat "$LOG")" "get ingress" "ingress not queried"
 finish
