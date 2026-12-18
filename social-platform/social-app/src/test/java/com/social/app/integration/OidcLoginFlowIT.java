@@ -228,4 +228,31 @@ class OidcLoginFlowIT {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(401, debug.statusCode());
     }
+
+    /** SOCENT-4: X-Cloudstack-* (and other proxy identity) headers grant nothing; only the app JWT does. */
+    @Test
+    void spoofedProxyIdentityHeadersGet401AndNeverChangeTheUser() throws Exception {
+        String base = "http://localhost:" + port;
+        HttpRequest.Builder spoofed = HttpRequest.newBuilder(URI.create(base + "/api/admin/dashboard")).GET()
+                .header("X-Cloudstack-User", "chris").header("X-Cloudstack-Roles", "admin")
+                .header("X-Cloudstack-Email", "chris@example.test").header("X-Cloudstack-Subject", "1")
+                .header("X-Cloudstack-Proxy-Secret", "guess").header("X-Forwarded-User", "chris")
+                .header("X-Debug-User-Id", "1");
+        assertEquals(401, http.send(spoofed.build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        String user = "spoof" + UUID.randomUUID().toString().substring(0, 8);
+        claims.set(idClaims("sub-" + user, user, "Spoof Target", List.of("member")));
+        String loc = signIn();
+        String token = query("http://x/?" + loc.substring(loc.indexOf('#') + 1)).get("token");
+        var me = users.findByOidcIssuerAndOidcSubject(issuer, "sub-" + user).orElseThrow();
+        HttpResponse<String> r = http.send(spoofed.header("Authorization", "Bearer " + token).build(),
+                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> own = http.send(HttpRequest.newBuilder(URI.create(base + "/api/users/" + me.getId()))
+                .header("Authorization", "Bearer " + token).header("X-Cloudstack-User", "chris").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, own.statusCode(), "the token itself works: " + own.body());
+        // signed in as a member: the spoofed admin role and user change nothing
+        assertFalse(me.isAdmin());
+        assertEquals(403, r.statusCode(), r.body());
+    }
 }

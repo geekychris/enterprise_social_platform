@@ -2,6 +2,14 @@ server:
   port: ${SERVER_PORT:8088}
   # Behind the ingress: build https redirect URIs from X-Forwarded-* headers.
   forward-headers-strategy: framework
+  servlet:
+    session:
+      # The session only carries the OIDC handshake (state, nonce, PKCE verifier). Secure in the
+      # deployed manifest (SESSION_COOKIE_SECURE=true); off by default so plain-http dev still works.
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
   security:
@@ -16,7 +24,9 @@ spring:
             client-authentication-method: client_secret_basic
             authorization-grant-type: authorization_code
             scope: ${OIDC_SCOPES:openid,profile,email}
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            # Pinned in deployment (OIDC_REDIRECT_URI) so it never depends on forwarded Host/Proto
+            # headers; the provider also matches it exactly against the registered URI.
+            redirect-uri: "${OIDC_REDIRECT_URI:{baseUrl}/login/oauth2/code/{registrationId}}"
         provider:
           hitorro:
             issuer-uri: ${OIDC_ISSUER_URI}

@@ -53,8 +53,8 @@ spec:
     spec:
       containers:
         - name: social-app
-          image: docker.io/worksphere/social-app:latest
-          imagePullPolicy: Never
+          image: localhost:32000/worksphere/social-app:GIT_SHA
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
           env:
@@ -83,20 +83,23 @@ spec:
               value: "/data/uploads"
             # OIDC sign-in (SOCENT-2). No defaults: the pod fails to start without these.
             - name: OIDC_ISSUER_URI
-              valueFrom:
-                secretKeyRef:
-                  name: worksphere-secrets
-                  key: oidc-issuer-uri
+              value: "https://auth.hitorro.com"
             - name: OIDC_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: worksphere-secrets
-                  key: oidc-client-id
+              value: "enterprise-social"
+            # made by scripts/register-access-app.sh; only its SHA-256 is known to Access
             - name: OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: worksphere-secrets
-                  key: oidc-client-secret
+                  name: worksphere-access-oidc
+                  key: client-secret
+            # Exactly the URI registered in Access (scripts/register-access-app.sh); not built from
+            # forwarded headers. The handshake cookie is Secure: the site is https-only at the proxy.
+            - name: OIDC_REDIRECT_URI
+              value: "https://esp.hitorro.com/login/oauth2/code/hitorro"
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+            # Identity comes only from the app's own OIDC sign-in and its JWT. The cloud-stack proxy's
+            # X-Cloudstack-* headers are never read (SOCENT-4), so a spoofed one grants nothing.
             # Optional: claim carrying roles (default "roles"), role names (member/admin)
             # - name: OIDC_ROLE_CLAIM
             #   value: "roles"

@@ -31,7 +31,58 @@ cd ../social-platform
 docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
 ```
 
-## Deploy
+## Deploying to the mp cluster (https://esp.hitorro.com)
+
+`./k8s/deploy.sh` above is the **local-only** path (docker.io images, `imagePullPolicy` was Never). The mp cluster
+(microk8s, registry `localhost:32000`) uses three scripts, run on mp2 in this order. The manifests carry
+`localhost:32000/worksphere/<name>:GIT_SHA`; `deploy-mp.sh` substitutes the real tag. Nothing is deployed as `:latest`.
+
+1. **Register** (once; rerun to update roles or redirect URIs):
+   `CLOUD_STACK_DIR=~/src/cloud-stack scripts/register-access-app.sh [--render]`
+   Modelled on Procure's `scripts/register-access-app.sh` and uses the same cloud-stack library (`deploy/lib/oidc.sh`,
+   `PUT /v1/access/apps/enterprise-social` through the cloud-stack api pod over ssh; settings from
+   `deploy/sites/home.env`). It registers client `enterprise-social` (roles `member`, `admin`, confidential, redirect URI
+   `https://esp.hitorro.com/login/oauth2/code/hitorro`) and makes the client secret in this cluster as Secret
+   `worksphere/worksphere-access-oidc` (key `client-secret`, never printed); Access receives only its SHA-256.
+   `--render` prints the registration and contacts nothing. To rotate: delete that Secret, rerun, restart social-app.
+   social-app takes the issuer (`https://auth.hitorro.com`) and client id from its manifest and the secret from that Secret.
+2. **Build**: `scripts/build-images-mp.sh` builds social-app, frontend and ws-gateway, tags them with the 12-char git sha
+   of HEAD, pushes them, and prints the tag. It refuses a dirty tree.
+3. **Deploy**: `scripts/deploy-mp.sh <sha>` checks the images are in the registry and the Secrets have their keys, applies
+   social-app, ws-gateway and frontend (the uploads PV/PVC are skipped; no ingress), then waits for the rollouts.
+
+**Scope**: only social-app, frontend and ws-gateway are sha-tagged and deployed by `deploy-mp.sh`.
+aoee, datagen, support-bot, slash-commands and spark-consumer still reference `:latest` and are not touched by the
+script; they keep running as deployed until they get the same treatment.
+
+**Rollback**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are still in the registry but are not
+OIDC-aware; rolling back to them also brings back the old auth.
+
+**Exposure (decided by Chris, 2026-12-17)**: `esp.hitorro.com` goes behind the cloud-stack proxy like Procure
+(`exposure: login` route `esp`, TLS from the proxy's wildcard certificate), and the app still does its own OIDC
+sign-in. The upstream is the frontend NodePort **30080** (`externalTrafficPolicy: Local`), the app's only NodePort
+on the mp cluster: nginx there forwards `/api`, `/oauth2`, `/login/oauth2`, `/graphql` and `/uploads` to social-app,
+whose Service `deploy-mp.sh` applies as ClusterIP (30002 is for local devportal use only). `deploy-mp.sh` applies
+no ingress. The cloud-stack inventory change is in `docs/cloud-stack-esp-route.md`.
+Limitation: the frontend nginx does not proxy `/ws`, so the WebSocket gateway is not reachable through the proxy
+until a route for it is agreed.
+
+**Identity**: only the app's own OIDC sign-in (and the app JWT it mints) identifies a person. The proxy sends
+`X-Cloudstack-User`/`-Roles` on every request of a login route, and a LAN client hitting 30080 can send its own;
+social-app never reads any of them, so a spoofed header grants nothing (401 without a token, and no change of user
+or role with one; `ProxyHeaderSpoofTest`, `OidcLoginFlowIT`). The handshake cookie is `Secure`, `HttpOnly`,
+`SameSite=Lax`, and the redirect URI is pinned (`OIDC_REDIRECT_URI`), never built from forwarded headers.
+
+**Pod-to-issuer reachability**: checked 2026-12-17: an existing worksphere pod resolves `auth.hitorro.com` to the
+public address and gets 200 for discovery (router hairpin), so no `hostAliases` are needed. If that ever changes,
+social-app crash-loops at startup (`kubectl -n worksphere logs deploy/social-app`).
+
+**Switch-over (needs Chris; not done by this PR)**: see "Go live" in `docs/cloud-stack-esp-route.md`.
+
+Tests (no cluster needed): `python3 scripts/tests/test_k8s_manifests.py`, `bash scripts/tests/test_register_access_app.sh`,
+`bash scripts/tests/test_build_deploy.sh`.
+
+## Deploy (local)
 
 ```bash
 # Default: uses ~/data/worksphere
@@ -122,7 +173,7 @@ cp k8s/secrets.example.yaml k8s/secrets.yaml   # then replace the REPLACE_ME pla
 - `postgres-password`: Strong random password
 - `jwt-secret`: Random string of at least 32 bytes for JWT signing (the apps refuse to start otherwise)
 
-- `oidc-issuer-uri`, `oidc-client-id`, `oidc-client-secret`: the OIDC client registered in the Access console at auth.hitorro.com. Create these keys **before** rolling out: social-app fails to start without them, on purpose.
+- OIDC client secret: not in `worksphere-secrets`. `scripts/register-access-app.sh` makes Secret `worksphere-access-oidc` (key `client-secret`). Run it **before** rolling out: social-app fails to start without it, on purpose.
 
 Client registration: confidential client, authorization code + PKCE, redirect URI `https://<host>/login/oauth2/code/hitorro`, scopes `openid profile email`, roles `member` and `admin`. The ingress/frontend route `/oauth2` and `/login/oauth2` to social-app and must forward `X-Forwarded-Proto/Host`. Full walkthrough, env var table and design rationale: root `README.md`, section "OIDC sign-in".
 
