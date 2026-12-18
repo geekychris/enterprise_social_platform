@@ -187,19 +187,20 @@ public class PostService {
     }
 
     /**
-     * Attachment read check: follows the post(s) it is attached to (visible if any of them is visible
-     * to the viewer). An attachment not on any post is visible only to its uploader.
+     * Attachment read check. An attachment on a post or comment follows the visibility of that post
+     * (visible if any post it is attached to is visible to the viewer); the uploader gets no extra
+     * access once it is attached. An attachment on no post/comment is readable by its uploader and,
+     * for message attachments, by the participants of the conversation.
      */
     public boolean canViewAttachment(Long viewerId, long attachmentId, Long uploaderId) {
         if (viewerId == null) return false;
+        List<Long> postIds = new java.util.ArrayList<>(postIdsForAttachment(attachmentId));
+        postIds.addAll(commentPostIdsForAttachment(attachmentId));
+        if (!postIds.isEmpty()) {
+            return postIds.stream().anyMatch(pid -> postRepository.findById(pid).filter(p -> canView(viewerId, p)).isPresent());
+        }
         if (viewerId.equals(uploaderId)) return true;
-        List<Long> postIds = postIdsForAttachment(attachmentId);
-        List<Long> commentPostIds = commentPostIdsForAttachment(attachmentId);
-        boolean onPost = !postIds.isEmpty() || !commentPostIds.isEmpty();
-        boolean onMessage = isMessageAttachmentReadable(viewerId, attachmentId);
-        if (onPost && java.util.stream.Stream.concat(postIds.stream(), commentPostIds.stream())
-                .anyMatch(pid -> postRepository.findById(pid).filter(p -> canView(viewerId, p)).isPresent())) return true;
-        return onMessage;
+        return isMessageAttachmentReadable(viewerId, attachmentId);
     }
 
     /** Post ids of the comments an attachment is attached to (comment_attachments); the attachment follows that post. */
@@ -208,12 +209,12 @@ public class PostService {
                 + "WHERE ca.attachment_id = ?", Long.class, attachmentId);
     }
 
-    /** True when the attachment is on a message of a conversation (or direct message) the viewer takes part in. */
+    /** True when the attachment is on a message of a conversation the viewer takes part in. */
     public boolean isMessageAttachmentReadable(Long viewerId, long attachmentId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM message_attachments ma JOIN messages m ON m.id = ma.message_id "
-                + "WHERE ma.attachment_id = ? AND (m.sender_id = ? OR m.recipient_id = ? OR EXISTS ("
+                + "WHERE ma.attachment_id = ? AND (m.sender_id = ? OR EXISTS ("
                 + "SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = m.conversation_id AND cp.user_id = ?))",
-                Integer.class, attachmentId, viewerId, viewerId, viewerId);
+                Integer.class, attachmentId, viewerId, viewerId);
         return n != null && n > 0;
     }
 
