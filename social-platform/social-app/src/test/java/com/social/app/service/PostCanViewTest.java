@@ -53,4 +53,8 @@ class PostCanViewTest {
         when(follows.existsByFollowerIdAndFollowedId(1L, 2L)).thenReturn(true);
         assertTrue(svc.canView(1L, p));
     }
+    @Test void teamVisibleWithoutTargetIsAuthorOnly() {
+        assertFalse(svc.canView(1L, post("TEAM_VISIBLE", null, null)));
+        assertTrue(svc.canView(2L, post("TEAM_VISIBLE", null, null)));
+    }
 }

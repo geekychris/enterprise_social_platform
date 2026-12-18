@@ -47,7 +47,9 @@ class PostVisibilityReadTest {
         doReturn(mock(PostDto.class)).when(posts).toDto(any(), any());
         when(comments.getForPost(anyLong())).thenReturn(List.of());
         mvc = MockMvcBuilders.standaloneSetup(new PostController(posts, comments),
-                new AttachmentController(attachments, posts)).build();
+                new AttachmentController(attachments, posts),
+                new GroupController(null, posts, postRepo),
+                new PageController(null, posts, postRepo, null, null)).build();
     }
 
     private UsernamePasswordAuthenticationToken member(long id) {
@@ -129,5 +131,38 @@ class PostVisibilityReadTest {
         org.junit.jupiter.api.Assertions.assertTrue(posts.canViewTarget(2L, 500L));
         // neither a post nor a comment (e.g. a user id): not gated here
         org.junit.jupiter.api.Assertions.assertTrue(posts.canViewTarget(1L, 999L));
+    }
+
+    private PostEntity listed(long id, String vis, String tt, Long tid) {
+        PostEntity p = new PostEntity();
+        p.setId(id);
+        p.setAuthorId(2L);
+        p.setVisibility(vis);
+        p.setTargetType(tt);
+        p.setTargetId(tid);
+        return p;
+    }
+
+    @Test
+    void groupPostListHidesPostsFromNonMembers() throws Exception {
+        when(postRepo.findByTargetIdOrderByCreatedAtDesc(9L)).thenReturn(List.of(
+                listed(1L, "PUBLIC", "GROUP_FEED", 9L), listed(2L, "PRIVATE", "GROUP_FEED", 9L)));
+        mvc.perform(get("/api/groups/9/posts").principal(member(1L)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.length()").value(0));
+        MembershipEntity m = new MembershipEntity();
+        m.setStatus("APPROVED");
+        when(memberships.findByUserIdAndGroupId(1L, 9L)).thenReturn(Optional.of(m));
+        // member sees the PUBLIC group post but not the author's PRIVATE one
+        mvc.perform(get("/api/groups/9/posts").principal(member(1L)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void pagePostListHidesPrivatePosts() throws Exception {
+        when(postRepo.findByTargetIdOrderByCreatedAtDesc(5L)).thenReturn(List.of(
+                listed(1L, "PUBLIC", "PAGE_FEED", 5L), listed(2L, "PRIVATE", "PAGE_FEED", 5L)));
+        mvc.perform(get("/api/pages/5/posts").principal(member(1L)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.length()").value(1));
     }
 }

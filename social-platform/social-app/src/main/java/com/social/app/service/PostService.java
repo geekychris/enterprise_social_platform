@@ -144,13 +144,17 @@ public class PostService {
 
     /**
      * Single read check for a post (SOCENT-6). PRIVATE: author only. Posts targeted at a
-     * group/team/project: members only. RESTRICTED: author's followers. Anonymous viewers see nothing.
+     * group/team/project: members only. RESTRICTED: author's followers. TEAM_VISIBLE: members of the
+     * target group only (no target: author only). The author always sees their own post. Admins get
+     * no bypass (decision recorded in SOCENT-6). Anonymous viewers see nothing. Used by REST, GraphQL,
+     * the feed, group/page lists and AI context.
      */
     public boolean canView(Long viewerId, PostEntity post) {
         if (viewerId == null || post == null) return false;
         if (viewerId.equals(post.getAuthorId())) return true;
         String vis = post.getVisibility() != null ? post.getVisibility() : Visibility.PUBLIC.name();
         if (Visibility.PRIVATE.name().equals(vis)) return false;
+        if (Visibility.TEAM_VISIBLE.name().equals(vis) && (post.getTargetId() == null || post.getTargetType() == null)) return false;
         String tt = post.getTargetType();
         Long tid = post.getTargetId();
         if (tt != null && tid != null) {

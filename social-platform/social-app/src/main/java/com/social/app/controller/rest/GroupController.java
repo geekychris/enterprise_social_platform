@@ -136,6 +136,7 @@ public class GroupController {
     public ResponseEntity<List<PostDto>> getGroupPosts(@PathVariable long id, Authentication auth) {
         Long userId = auth != null ? (Long) auth.getPrincipal() : null;
         List<PostDto> posts = postRepository.findByTargetIdOrderByCreatedAtDesc(id).stream()
+                .filter(p -> postService.canView(userId, p))
                 .map(p -> postService.toDto(p, userId))
                 .toList();
         return ResponseEntity.ok(posts);
