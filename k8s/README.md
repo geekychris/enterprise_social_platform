@@ -55,33 +55,29 @@ docker build -t worksphere/datagen:latest -f Dockerfile.datagen .
 aoee, datagen, support-bot, slash-commands and spark-consumer still reference `:latest` and are not touched by the
 script; they keep running as deployed until they get the same treatment.
 
-**Pod-to-issuer reachability (verify on first deploy)**: social-app fetches OIDC discovery from
-`https://auth.hitorro.com` at startup. If pods cannot resolve or reach it (the site env routes it via the proxy IP),
-social-app crash-loops: check `kubectl -n worksphere logs deploy/social-app`, then add a `hostAliases` entry or a
-back-channel setting to `social-app.yaml`.
-
 **Rollback**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are still in the registry but are not
 OIDC-aware; rolling back to them also brings back the old auth.
 
-**Exposure (decided by Chris, 2026-12-17)**: `esp.hitorro.com` goes behind the cloud-stack proxy like Procure: TLS from
-the proxy's wildcard certificate, upstream the existing frontend NodePort **30080** (nginx forwards `/api`, `/oauth2`,
-`/login/oauth2`, `/graphql`, `/uploads` to social-app; no new NodePort). `k8s/ingress.yaml` has no host rule, class or
-TLS for esp and `deploy-mp.sh` does not apply it. The `esp` inventory stanza and its regeneration are in
-`docs/cloud-stack-esp-route.md` (cloud-stack is a separate repo). The app still does its own OIDC sign-in.
-Limitation: the frontend nginx does not proxy `/ws`, so the WebSocket gateway is not reachable through this upstream
-until a route for it is agreed (no NodePort exists for ws-gateway).
+**Exposure (decided by Chris, 2026-12-17)**: `esp.hitorro.com` goes behind the cloud-stack proxy like Procure
+(`exposure: login` route `esp`, TLS from the proxy's wildcard certificate), and the app still does its own OIDC
+sign-in. The upstream is the frontend NodePort **30080** (`externalTrafficPolicy: Local`), the app's only NodePort
+on the mp cluster: nginx there forwards `/api`, `/oauth2`, `/login/oauth2`, `/graphql` and `/uploads` to social-app,
+whose Service `deploy-mp.sh` applies as ClusterIP (30002 is for local devportal use only). `deploy-mp.sh` applies
+no ingress. The cloud-stack inventory change is in `docs/cloud-stack-esp-route.md`.
+Limitation: the frontend nginx does not proxy `/ws`, so the WebSocket gateway is not reachable through the proxy
+until a route for it is agreed.
 
-**Proxy identity headers**: social-app only honours `X-Cloudstack-*` headers that come with the proxy's shared secret
-(`X-Cloudstack-Proxy-Secret`, constant-time compared); any such header without it, or while `PROXY_AUTH_ENABLED=false`
-(the default), is answered 401. The secret is Secret `worksphere-proxy-auth` key `shared-secret` (optional, so old pods
-and Secrets keep working):
-`kubectl -n worksphere create secret generic worksphere-proxy-auth --from-literal=shared-secret="$(openssl rand -base64 48)"`.
-Rotate by replacing the Secret, giving the proxy the new value, and restarting social-app.
+**Identity**: only the app's own OIDC sign-in (and the app JWT it mints) identifies a person. The proxy sends
+`X-Cloudstack-User`/`-Roles` on every request of a login route, and a LAN client hitting 30080 can send its own;
+social-app never reads any of them, so a spoofed header grants nothing (401 without a token, and no change of user
+or role with one; `ProxyHeaderSpoofTest`, `OidcLoginFlowIT`). The handshake cookie is `Secure`, `HttpOnly`,
+`SameSite=Lax`, and the redirect URI is pinned (`OIDC_REDIRECT_URI`), never built from forwarded headers.
 
-**Switch-over (needs Chris; not done by this PR)**: 1. create the proxy secret; 2. merge the cloud-stack `esp` route and
-regenerate INFRA_INVENTORY.md; 3. `scripts/register-access-app.sh`; 4. `scripts/build-images-mp.sh` then
-`scripts/deploy-mp.sh <sha>`; 5. set `PROXY_AUTH_ENABLED=true` only if the proxy forwards identity headers; 6. verify the
-redirect chain from outside the LAN; 7. remove the old microk8s ingress for esp.hitorro.com and repoint DNS.
+**Pod-to-issuer reachability**: checked 2026-12-17: an existing worksphere pod resolves `auth.hitorro.com` to the
+public address and gets 200 for discovery (router hairpin), so no `hostAliases` are needed. If that ever changes,
+social-app crash-loops at startup (`kubectl -n worksphere logs deploy/social-app`).
+
+**Switch-over (needs Chris; not done by this PR)**: see "Go live" in `docs/cloud-stack-esp-route.md`.
 
 Tests (no cluster needed): `python3 scripts/tests/test_k8s_manifests.py`, `bash scripts/tests/test_register_access_app.sh`,
 `bash scripts/tests/test_build_deploy.sh`.

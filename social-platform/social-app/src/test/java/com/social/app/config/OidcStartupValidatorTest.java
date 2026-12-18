@@ -34,26 +34,6 @@ class OidcStartupValidatorTest {
     }
 
     @Test
-    void proxyAuthEnabledWithBlankSecretFails() {
-        MockEnvironment env = full().withProperty("social.proxy-auth.enabled", "true");
-        IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> new OidcStartupValidator(env).afterPropertiesSet());
-        assertTrue(e.getMessage().contains("PROXY_AUTH_SECRET"));
-        assertThrows(IllegalStateException.class, () -> new OidcStartupValidator(
-                full().withProperty("social.proxy-auth.enabled", "true")
-                        .withProperty("social.proxy-auth.secret", " ")).afterPropertiesSet());
-    }
-
-    @Test
-    void proxyAuthEnabledWithSecretOrDisabledPasses() {
-        assertDoesNotThrow(() -> new OidcStartupValidator(full()
-                .withProperty("social.proxy-auth.enabled", "true")
-                .withProperty("social.proxy-auth.secret", java.util.UUID.randomUUID().toString())).afterPropertiesSet());
-        assertDoesNotThrow(() -> new OidcStartupValidator(full()
-                .withProperty("social.proxy-auth.enabled", "false")).afterPropertiesSet());
-    }
-
-    @Test
     void onlyActiveOutsideLocalAuth() {
         var profile = OidcStartupValidator.class.getAnnotation(org.springframework.context.annotation.Profile.class);
         assertArrayEquals(new String[] {"!local-auth"}, profile.value());

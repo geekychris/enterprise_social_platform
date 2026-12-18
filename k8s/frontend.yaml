@@ -40,6 +40,9 @@ metadata:
   namespace: worksphere
 spec:
   type: NodePort
+  # The app's single upstream for the cloud-stack proxy's esp route (esp.hitorro.com, SOCENT-4).
+  # Local: answers only on the node running the pod and keeps the client address (no SNAT).
+  externalTrafficPolicy: Local
   selector:
     app: frontend
   ports:

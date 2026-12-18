@@ -22,6 +22,9 @@ NS=${NAMESPACE:-worksphere}
 SECRET=${WORKSPHERE_ACCESS_SECRET:-worksphere-access-oidc}
 CLIENT_ID=enterprise-social
 APP_HOST=${APP_HOST:-esp.hitorro.com}
+# The cloud-stack proxy route serving the app (proxyRoutes name in infra/inventory.yaml): Access lists
+# route NAMES here (docs/ACCESS.md, "routes"), so a grant for the app admits the person to that route too.
+ROUTE=${ROUTE:-esp}
 REGISTRATION_ID=${REGISTRATION_ID:-hitorro}
 SITE=${CLOUDSTACK_SITE:-home}
 
@@ -46,10 +49,22 @@ oidc_settings
 
 REDIRECT_URI="https://${APP_HOST}/login/oauth2/code/${REGISTRATION_ID}"
 JSON=$(printf '{"name":"Hitorro WorkSphere","roles":["member","admin"],"routes":["%s"],"redirectUris":["%s"],"postLogoutRedirectUris":["https://%s/"],"public":false}' \
-  "$APP_HOST" "$REDIRECT_URI" "$APP_HOST")
+  "$ROUTE" "$REDIRECT_URI" "$APP_HOST")
 
 if [ "${1:-}" = --render ]; then echo "$JSON"; exit 0; fi
 [ $# -eq 0 ] || die "usage: $0 [--render]"
+# Make the client secret here from a 0600 temp file (--from-file: the value is never on a command line,
+# printed or in a last-applied annotation). oidc_client_secret then finds it and leaves it alone.
+K=$DATA_KUBECTL
+$K create namespace "$NS" --dry-run=client -o yaml | $K apply -f - >/dev/null
+if ! $K -n "$NS" get secret "$SECRET" >/dev/null 2>&1; then
+  tmp=$(umask 077; mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  (umask 077; openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' >"$tmp/client-secret")
+  $K -n "$NS" create secret generic "$SECRET" --from-file=client-secret="$tmp/client-secret" >/dev/null
+  rm -rf "$tmp"
+  echo "  made the client secret $NS/$SECRET (not shown)"
+fi
 oidc_client_secret "$NS" "$SECRET"
 oidc_register_app "$NS" "$SECRET" "$CLIENT_ID" "$JSON"
 echo "Done. Next: scripts/build-images-mp.sh, then scripts/deploy-mp.sh <sha> (social-app reads Secret $NS/$SECRET)."

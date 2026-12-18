@@ -51,10 +51,26 @@ class Manifests(unittest.TestCase):
             ports.update(re.findall(r"nodePort:\s*(\d+)", f.read_text()))
         self.assertEqual(ports, {"30002", "30080"})
 
-    def test_proxy_auth_env_is_off_and_secret_from_secretref(self):
+    def test_no_proxy_identity_trust(self):
+        # Identity comes only from the app's own OIDC sign-in; X-Cloudstack-* headers are never read.
+        self.assertNotIn("PROXY_AUTH", text("social-app.yaml"))
+        src = K8S.parent / "social-platform" / "social-app" / "src" / "main"
+        for f in src.rglob("*"):
+            if f.is_file() and f.suffix in (".java", ".yml", ".yaml", ".properties"):
+                self.assertNotIn("x-cloudstack", f.read_text().lower(), str(f))
+
+    def test_oidc_redirect_pinned_and_cookie_secure(self):
         t = text("social-app.yaml")
-        self.assertRegex(t, r'PROXY_AUTH_ENABLED\n\s+value: "false"')
-        self.assertRegex(t, r"PROXY_AUTH_SECRET\n\s+valueFrom:\n\s+secretKeyRef:[\s\S]{0,120}optional: true")
+        self.assertRegex(t, r'OIDC_REDIRECT_URI\n\s+value: "https://esp\.hitorro\.com/login/oauth2/code/hitorro"')
+        self.assertRegex(t, r'SESSION_COOKIE_SECURE\n\s+value: "true"')
+        reg = (K8S.parent / "scripts" / "register-access-app.sh").read_text()
+        self.assertIn('REGISTRATION_ID:-hitorro', reg)
+        self.assertIn('APP_HOST:-esp.hitorro.com', reg)
+
+    def test_frontend_is_the_single_upstream_with_local_policy(self):
+        t = text("frontend.yaml")
+        self.assertIn("nodePort: 30080", t)
+        self.assertIn("externalTrafficPolicy: Local", t)
 
     def test_deploy_pv_filter_matches_pvc_exactly(self):
         t = (K8S.parent / "scripts" / "deploy-mp.sh").read_text()

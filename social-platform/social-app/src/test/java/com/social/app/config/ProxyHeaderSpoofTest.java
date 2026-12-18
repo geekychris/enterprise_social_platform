@@ -1,91 +1,85 @@
 package com.social.app.config;
 
-import com.social.app.persistence.entity.UserEntity;
-import com.social.app.service.OidcUserProvisioningService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.UUID;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
-/** A spoofed X-Cloudstack-* header from anyone but the proxy gets 401, on protected and public paths. */
+/**
+ * SOCENT-4: behind the cloud-stack proxy every request carries X-Cloudstack-* identity headers, and a
+ * LAN client can send its own. The app never reads them: identity comes only from its own OIDC sign-in
+ * (the app JWT). The full security chain answering 401 is in OidcLoginFlowIT.
+ */
 class ProxyHeaderSpoofTest {
+
+    static final List<String> SPOOFS = List.of("X-Cloudstack-User", "X-Cloudstack-Roles", "X-Cloudstack-Email",
+            "X-Cloudstack-Subject", "X-Cloudstack-Proxy-Secret", "X-Forwarded-User", "X-Remote-User", "X-Debug-User-Id");
 
     @RestController
     static class Probe {
-        @GetMapping({"/api/users/me", "/graphql", "/uploads/x", "/"})
+        @GetMapping("/api/users/me")
         String who() {
             Authentication a = SecurityContextHolder.getContext().getAuthentication();
             return a == null ? "anonymous" : String.valueOf(a.getPrincipal());
         }
     }
 
-    final String secret = UUID.randomUUID().toString() + UUID.randomUUID();
+    final JwtUtil jwt = new JwtUtil("test-only-placeholder-not-a-real-secret-0000", 60_000);
     MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        ProxyAuthProperties p = new ProxyAuthProperties();
-        p.setEnabled(true);
-        p.setSecret(secret);
-        OidcUserProvisioningService prov = mock(OidcUserProvisioningService.class);
-        UserEntity u = new UserEntity();
-        u.setId(5L);
-        when(prov.provision(any(), any(), anyMap())).thenReturn(u);
-        mvc = MockMvcBuilders.standaloneSetup(new Probe())
-                .addFilters(new ProxyIdentityFilter(p, prov, "https://auth.example.test"))
-                .build();
+        mvc = MockMvcBuilders.standaloneSetup(new Probe()).addFilters(new JwtAuthFilter(jwt)).build();
     }
 
     @AfterEach
-    void clear() { SecurityContextHolder.clearContext(); }
+    void clear() {
+        SecurityContextHolder.clearContext();
+    }
 
-    @Test
-    void spoofedHeaderWithoutSecretIs401EverywhereIncludingPublicPaths() throws Exception {
-        for (String path : new String[] {"/api/users/me", "/graphql", "/uploads/x", "/"}) {
-            mvc.perform(get(path).header("X-Cloudstack-Subject", "admin")).andExpect(status().isUnauthorized());
+    private static MockHttpServletRequestBuilder spoofed() {
+        MockHttpServletRequestBuilder b = get("/api/users/me");
+        for (String h : SPOOFS) {
+            b = b.header(h, h.endsWith("Roles") ? "admin" : "1");
         }
+        return b;
     }
 
     @Test
-    void wrongSecretIs401() throws Exception {
-        mvc.perform(get("/api/users/me").header("X-Cloudstack-Subject", "admin")
-                .header("X-Cloudstack-Proxy-Secret", "nope")).andExpect(status().isUnauthorized());
+    void spoofedIdentityHeadersAloneStayAnonymous() throws Exception {
+        mvc.perform(spoofed()).andExpect(content().string("anonymous"));
     }
 
     @Test
-    void correctSecretWithMemberRoleIs200AsMappedUser() throws Exception {
-        mvc.perform(get("/api/users/me").header("X-Cloudstack-Subject", "s")
-                .header("X-Cloudstack-Roles", "member")
-                .header("X-Cloudstack-Proxy-Secret", secret))
-                .andExpect(status().isOk()).andExpect(content().string("5"));
+    void spoofedIdentityHeadersDoNotChangeTheSignedInUser() throws Exception {
+        String token = jwt.generateToken(7L, "seven");
+        mvc.perform(spoofed().header("Authorization", "Bearer " + token)).andExpect(content().string("7"));
     }
 
     @Test
-    void plainRequestAndDebugHeaderStayAnonymous() throws Exception {
-        mvc.perform(get("/api/users/me")).andExpect(status().isOk()).andExpect(content().string("anonymous"));
-        // the OIDC chain has no DebugAuthFilter: X-Debug-User-Id is just an unknown header
-        mvc.perform(get("/api/users/me").header("X-Debug-User-Id", "1"))
-                .andExpect(status().isOk()).andExpect(content().string("anonymous"));
-    }
-
-    @Test
-    void oidcChainRegistersProxyFilterBeforeJwt() throws Exception {
-        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
-                "src/main/java/com/social/app/config/SecurityConfig.java"));
-        int proxy = src.indexOf("addFilterBefore(proxyIdentityFilter");
-        int jwt = src.indexOf("addFilterBefore(jwtAuthFilter");
-        org.junit.jupiter.api.Assertions.assertTrue(proxy > 0 && proxy < jwt, "proxy filter must precede JWT filter");
+    void noMainSourceReadsProxyIdentityHeaders() throws IOException {
+        try (Stream<Path> files = Files.walk(Path.of("src/main"))) {
+            for (Path f : files.filter(Files::isRegularFile).toList()) {
+                String s = Files.readString(f).toLowerCase();
+                assertTrue(!s.contains("x-cloudstack") && !s.contains("x-forwarded-user") && !s.contains("x-remote-user"),
+                        f + " reads a proxy identity header; WorkSphere's identity must come from its own OIDC sign-in");
+            }
+        }
     }
 }

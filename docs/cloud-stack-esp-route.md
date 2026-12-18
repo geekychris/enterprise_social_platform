@@ -1,27 +1,67 @@
-# cloud-stack route for esp.hitorro.com (SOCENT-4 handoff)
+# esp.hitorro.com behind the cloud-stack proxy (SOCENT-4)
 
-cloud-stack is a separate repository, so its `infra/inventory.yaml` was not edited here. Chris chose (2026-12-17) to put
-`esp.hitorro.com` behind the cloud-stack proxy like Procure. Add this to cloud-stack, modelled on the `procure` entry
-(copy its exact field names; the stanza below is a sketch and must be checked against it):
+Chris decided on 2026-12-17 to put WorkSphere behind the cloud-stack proxy the way Procure is: TLS from the proxy's
+wildcard certificate, an `exposure: login` route, and the app's own OIDC sign-in (Access app `enterprise-social`).
+
+## The cloud-stack change
+
+This is draft PR geekychris/cloud-stack#901. Merge it only at go-live, step 4 below.
 
 ```yaml
-  esp:
-    host: esp.hitorro.com
-    exposure: login          # same as procure: TLS from the proxy wildcard cert, sign-in via auth.hitorro.com
-    upstream: <mp node address>:30080   # frontend NodePort (existing, k8s/frontend.yaml); no new NodePort
+services:
+  - {name: worksphere-web, host: mp2, port: 30080, url: "http://mp2.local:30080/", ...}   # replaces worksphere (mp2:80, the ingress)
+proxyRoutes:
+  - {name: esp, service: mp2/worksphere-web, exposure: login}                             # same shape as procure
 ```
 
-Then regenerate `INFRA_INVENTORY.md` with cloud-stack's generator (as for any inventory change) and commit both.
+`docs/INFRA_INVENTORY.md` is regenerated there with `go run ./cmd/infradoc`.
 
-## Assumptions to confirm against cloud-stack / Procure
-- The proxy identity header names. The app defaults to `X-Cloudstack-Subject`, `-Email`, `-Name`, `-Roles` and
-  `X-Cloudstack-Proxy-Secret` (all configurable in `ProxyAuthProperties`, `social.proxy-auth.*`). If the proxy does not send a
-  secret, leave `PROXY_AUTH_ENABLED=false`: the app then rejects every `X-Cloudstack-*` request, and sign-in works through
-  oauth2Login only. Browsers never need these headers.
-- The proxy must strip client-supplied `X-Cloudstack-*` headers (it should already); the app enforces the same rule.
-- The `routes` entry in the Access registration (`scripts/register-access-app.sh`) is the host name; check against Procure's.
-- `exposure: login` adds the proxy's own gate in front of the app's OIDC sign-in; if that double sign-in is unwanted, pick
-  the exposure mode that only terminates TLS.
-- `/ws` is not served by the frontend nginx, so WebSockets need a separate decision.
+- **Upstream**: the frontend Service's NodePort 30080 (`k8s/frontend.yaml`, `externalTrafficPolicy: Local`). It is the
+  app's only NodePort on the mp cluster: `scripts/deploy-mp.sh` applies social-app's Service as ClusterIP. nginx in the
+  frontend forwards `/api`, `/oauth2`, `/login/oauth2`, `/graphql` and `/uploads` to social-app.
+- **Identity**: the proxy sends `X-Cloudstack-User` and `X-Cloudstack-Roles` on a login route, and a LAN client
+  hitting 30080 can send its own. social-app never reads them; only its OIDC sign-in and the app JWT it mints identify
+  a person. So the route has no `secretHeader`.
+- **Access**: the registration lists route `esp` (`scripts/register-access-app.sh`), so a grant for `enterprise-social`
+  admits the person to the proxy route as well.
+- **Limitation**: `/ws` (the WebSocket gateway) is not proxied by the frontend nginx, so it doesn't work through esp yet.
 
-Do not register the client or deploy until Chris switches over; see the switch-over list in `k8s/README.md`.
+## Go live (Chris; changes sign-in)
+
+All on mp2 (kubectl on the mp cluster), from a checkout of this repo at the merged commit.
+
+1. **Register the client**: `CLOUD_STACK_DIR=~/src/cloud-stack scripts/register-access-app.sh`. Run `--render` first
+   to see the JSON. This makes Secret `worksphere/worksphere-access-oidc` (key `client-secret`, made with `--from-file`,
+   never printed) and PUTs `/v1/access/apps/enterprise-social` with its SHA-256, roles member/admin, route `esp` and
+   redirect URI `https://esp.hitorro.com/login/oauth2/code/hitorro`. Grant yourself `admin` on `enterprise-social` in
+   the Access console.
+2. **Build**: `scripts/build-images-mp.sh`. It refuses a dirty tree, runs the tests, pushes
+   `localhost:32000/worksphere/{social-app,frontend,ws-gateway}:<12-char sha>` and prints the sha.
+3. **Deploy**: `scripts/deploy-mp.sh <sha>`. It checks that the images and Secrets exist, applies social-app, ws-gateway
+   and frontend (frontend gets NodePort 30080 with the Local policy, social-app is ClusterIP), and waits for the
+   rollouts. Then check `curl -sI http://mp2.local:30080/` (200) and
+   `kubectl -n worksphere logs deploy/social-app | grep -i oidc` (discovery fetched, no crash loop).
+4. **Route**: merge geekychris/cloud-stack#901. The proxy reads `proxyRoutes` from GitHub main every 30 s, so the route is live within a minute of the merge.
+   Check that `https://esp.hitorro.com/` is served by the proxy.
+5. **Retire the ingress**: save it with
+   `kubectl -n worksphere get ingress worksphere-ingress -o yaml > ~/worksphere-ingress.bak.yaml`, then
+   `kubectl -n worksphere delete ingress worksphere-ingress`. That removes the catch-all rule and its default fake
+   certificate on mp2:80/443. If anything else still points at mp2:80/443 for esp (DNS, router), point it at the proxy.
+6. **Verify from outside the LAN** (phone off Wi-Fi), and quote the result on the PR:
+   - `curl -sI https://esp.hitorro.com/` redirects to `https://auth.hitorro.com/_auth/login?...` (the proxy gate).
+   - In a browser, sign in. Then `/oauth2/authorization/hitorro` goes to `auth.hitorro.com/authorize?...client_id=enterprise-social...code_challenge_method=S256...`,
+     and back to `/login/oauth2/code/hitorro`, then `/auth/callback#token=...`, and you land in WorkSphere with the
+     Access role (admin shows the Admin menu).
+   - Someone with no `enterprise-social` grant ends at `/login?error=access_denied`.
+   - A spoof is refused:
+     `curl -s -o /dev/null -w '%{http_code}' -H 'X-Cloudstack-User: chris' -H 'X-Cloudstack-Roles: admin' http://mp2.local:30080/api/admin/dashboard`
+     gives `401`.
+
+## Rollback
+
+- **App**: `scripts/deploy-mp.sh <previous-sha>`. The March `:latest` images are not OIDC-aware, and going back to them
+  also brings back the old auth. For those, re-apply the March manifests from branch `mp2/local-deploy-edits-2026-12-04`.
+- **Route**: revert geekychris/cloud-stack#901 (or remove the `esp` line) and the proxy stops serving esp.
+- **Ingress**: `kubectl apply -f ~/worksphere-ingress.bak.yaml`.
+- **Access**: deleting the app `enterprise-social` in the Access console revokes the client. Delete Secret
+  `worksphere/worksphere-access-oidc` to make a new secret on the next registration.

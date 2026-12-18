@@ -39,6 +39,9 @@ assert_contains "$applied" "localhost:32000/worksphere/ws-gateway:$SHA" "sha sub
 assert_absent "$applied" "GIT_SHA" "no placeholder left"
 assert_absent "$applied" "kind: PersistentVolume" "PV/PVC not re-applied"
 assert_absent "$applied" "kind: Ingress" "no ingress applied"
+assert_contains "$applied" "nodePort: 30080" "frontend keeps its NodePort (the proxy upstream)"
+assert_absent "$applied" "nodePort: 30002" "social-app gets no NodePort on the mp cluster"
+[ "$(grep -c 'type: NodePort' <<<"$applied")" = 1 ] && ok "exactly one NodePort Service applied" || fail "NodePort count"
 for d in social-app frontend ws-gateway; do
   assert_contains "$(cat "$LOG")" "rollout status deployment/$d" "waits for $d"
 done

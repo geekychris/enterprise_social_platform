@@ -7,8 +7,10 @@
 # (key client-secret) from register-access-app.sh (social-app refuses to start without them, by design).
 # Applies only social-app, frontend and ws-gateway. The uploads PV/PVC are skipped: they already exist
 # and a PV's hostPath is host-specific and immutable. No ingress is applied: esp.hitorro.com is served by
-# the cloud-stack proxy (TLS from its wildcard certificate) -> frontend NodePort 30080; see
-# docs/cloud-stack-esp-route.md. A leftover microk8s ingress from the March deploy is left alone.
+# the cloud-stack proxy (TLS from its wildcard certificate) -> frontend NodePort 30080
+# (externalTrafficPolicy Local), the app's only NodePort on the mp cluster: social-app's Service is
+# applied as ClusterIP here (its 30002 is for local devportal use). See docs/cloud-stack-esp-route.md.
+# The March microk8s ingress (worksphere-ingress) is not touched; k8s/README.md says when to delete it.
 # Env: REGISTRY (localhost:32000), NAMESPACE (worksphere), ROLLOUT_TIMEOUT (300s).
 set -euo pipefail
 
@@ -33,9 +35,10 @@ check_key worksphere-access-oidc client-secret "run scripts/register-access-app.
 check_key worksphere-secrets jwt-secret "see k8s/README.md, Secrets"
 check_key worksphere-secrets postgres-password "see k8s/README.md, Secrets"
 
-render() { # drop PV/PVC documents, substitute the sha
+render() { # drop PV/PVC documents, substitute the sha; only frontend keeps its NodePort
   awk -v RS='\n---\n' -v ORS='\n---\n' '!/(^|\n)kind: PersistentVolume(Claim)?(\n|$)/' "$1" |
-    sed "s/:GIT_SHA\$/:${SHA}/"
+    sed "s/:GIT_SHA\$/:${SHA}/" |
+    if [ "$(basename "$1")" = frontend.yaml ]; then cat; else sed -E '/^  type: NodePort$/d; /^ +nodePort: [0-9]+$/d'; fi
 }
 for f in social-app ws-gateway frontend; do
   render "${K8S}/${f}.yaml" | kubectl -n "$NAMESPACE" apply -f -

@@ -92,16 +92,14 @@ spec:
                 secretKeyRef:
                   name: worksphere-access-oidc
                   key: client-secret
-            # cloud-stack proxy identity headers (SOCENT-4): off unless the proxy route is switched on.
-            # With it on, any X-Cloudstack-* header must come with this shared secret, else 401.
-            - name: PROXY_AUTH_ENABLED
-              value: "false"
-            - name: PROXY_AUTH_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: worksphere-proxy-auth
-                  key: shared-secret
-                  optional: true
+            # Exactly the URI registered in Access (scripts/register-access-app.sh); not built from
+            # forwarded headers. The handshake cookie is Secure: the site is https-only at the proxy.
+            - name: OIDC_REDIRECT_URI
+              value: "https://esp.hitorro.com/login/oauth2/code/hitorro"
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+            # Identity comes only from the app's own OIDC sign-in and its JWT. The cloud-stack proxy's
+            # X-Cloudstack-* headers are never read (SOCENT-4), so a spoofed one grants nothing.
             # Optional: claim carrying roles (default "roles"), role names (member/admin)
             # - name: OIDC_ROLE_CLAIM
             #   value: "roles"

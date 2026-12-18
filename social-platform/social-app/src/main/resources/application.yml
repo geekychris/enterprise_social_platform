@@ -2,6 +2,14 @@ server:
   port: ${SERVER_PORT:8088}
   # Behind the ingress: build https redirect URIs from X-Forwarded-* headers.
   forward-headers-strategy: framework
+  servlet:
+    session:
+      # The session only carries the OIDC handshake (state, nonce, PKCE verifier). Secure in the
+      # deployed manifest (SESSION_COOKIE_SECURE=true); off by default so plain-http dev still works.
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
   security:
@@ -16,7 +24,9 @@ spring:
             client-authentication-method: client_secret_basic
             authorization-grant-type: authorization_code
             scope: ${OIDC_SCOPES:openid,profile,email}
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            # Pinned in deployment (OIDC_REDIRECT_URI) so it never depends on forwarded Host/Proto
+            # headers; the provider also matches it exactly against the registered URI.
+            redirect-uri: "${OIDC_REDIRECT_URI:{baseUrl}/login/oauth2/code/{registrationId}}"
         provider:
           hitorro:
             issuer-uri: ${OIDC_ISSUER_URI}
@@ -77,10 +87,6 @@ social:
     role-claim: ${OIDC_ROLE_CLAIM:roles}
     member-role: ${OIDC_MEMBER_ROLE:member}
     admin-role: ${OIDC_ADMIN_ROLE:admin}
-  proxy-auth:
-    # Trust X-Cloudstack-* identity headers only with the proxy's shared secret (SOCENT-4). Off by default.
-    enabled: ${PROXY_AUTH_ENABLED:false}
-    secret: ${PROXY_AUTH_SECRET:}
   aoee:
     host: localhost
     port: 50051
