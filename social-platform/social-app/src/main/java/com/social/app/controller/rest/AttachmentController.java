@@ -34,7 +34,7 @@ public class AttachmentController {
     public ResponseEntity<AttachmentDto> getAttachment(@PathVariable long id, Authentication auth) {
         Long viewer = auth != null ? (Long) auth.getPrincipal() : null;
         return attachmentService.getById(id)
-                .filter(a -> postService.canViewAttachmentOwner(viewer, a.getOwnerId()))
+                .filter(a -> postService.canViewAttachment(viewer, a.getId(), a.getOwnerId()))
                 .map(attachmentService::toDto)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

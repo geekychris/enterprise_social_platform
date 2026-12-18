@@ -181,11 +181,20 @@ public class PostService {
                 .orElse(true);
     }
 
-    /** Attachment read check: follows its post; an attachment not yet on a post is visible only to its uploader. */
-    public boolean canViewAttachmentOwner(Long viewerId, Long ownerId) {
-        if (viewerId == null || ownerId == null) return false;
-        if (viewerId.equals(ownerId)) return true;
-        return postRepository.findById(ownerId).map(p -> canView(viewerId, p)).orElse(false);
+    /** Ids of the posts an attachment is attached to (post_attachments). */
+    public List<Long> postIdsForAttachment(long attachmentId) {
+        return jdbc.queryForList("SELECT post_id FROM post_attachments WHERE attachment_id = ?", Long.class, attachmentId);
+    }
+
+    /**
+     * Attachment read check: follows the post(s) it is attached to (visible if any of them is visible
+     * to the viewer). An attachment not on any post is visible only to its uploader.
+     */
+    public boolean canViewAttachment(Long viewerId, long attachmentId, Long uploaderId) {
+        if (viewerId == null) return false;
+        List<Long> postIds = postIdsForAttachment(attachmentId);
+        if (postIds.isEmpty()) return viewerId.equals(uploaderId);
+        return postIds.stream().anyMatch(pid -> postRepository.findById(pid).filter(p -> canView(viewerId, p)).isPresent());
     }
 
     /** The post if it exists and the viewer may read it. */

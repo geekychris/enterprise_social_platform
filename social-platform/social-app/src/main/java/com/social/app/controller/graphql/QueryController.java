@@ -100,9 +100,7 @@ public class QueryController {
     @SchemaMapping(typeName = "Post", field = "attachments")
     public List<AttachmentDto> postAttachments(PostDto post) {
         if (!canViewPostId(post.id())) return List.of();
-        return attachmentRepository.findByOwnerId(post.id()).stream()
-                .map(attachmentService::toDto)
-                .toList();
+        return post.attachments() != null ? post.attachments() : List.of();
     }
 
     @SchemaMapping(typeName = "Post", field = "reactionCounts")

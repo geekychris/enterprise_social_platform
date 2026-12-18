@@ -195,6 +195,6 @@ class GraphqlPostVisibilityTest {
         Mockito.clearInvocations(commentService, attachmentRepository); // beans are shared across tests
         call(String.format(Q, 100), member(1, false), 200);
         Mockito.verify(commentService, Mockito.never()).getForPost(Mockito.anyLong());
-        Mockito.verify(attachmentRepository, Mockito.never()).findByOwnerId(Mockito.anyLong());
+        
     }
 }

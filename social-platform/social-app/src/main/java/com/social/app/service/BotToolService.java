@@ -109,6 +109,7 @@ public class BotToolService {
         String groupName = group != null ? group.getName() : "Unknown Group";
 
         var posts = postRepository.findByTargetIdOrderByCreatedAtDesc(groupId).stream()
+                .filter(p -> postService.canView(userId, p))
                 .limit(MAX_POSTS).toList();
 
         StringBuilder sb = new StringBuilder("Posts from group \"" + groupName + "\":\n\n");
@@ -128,6 +129,7 @@ public class BotToolService {
         String pageName = page != null ? page.getName() : "Unknown Page";
 
         var posts = postRepository.findByTargetIdOrderByCreatedAtDesc(pageId).stream()
+                .filter(p -> postService.canView(userId, p))
                 .limit(MAX_POSTS).toList();
 
         StringBuilder sb = new StringBuilder("Posts from page \"" + pageName + "\":\n\n");

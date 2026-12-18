@@ -105,19 +105,32 @@ class PostVisibilityReadTest {
         mvc.perform(get("/api/posts/103").principal(member(1L))).andExpect(status().isNotFound());
     }
 
+    private com.social.app.persistence.entity.AttachmentEntity attachment(long id, long uploader, Long... postIds) {
+        var a = new com.social.app.persistence.entity.AttachmentEntity();
+        a.setId(id);
+        a.setOwnerId(uploader);
+        when(attachments.getById(id)).thenReturn(Optional.of(a));
+        doReturn(List.of(postIds)).when(posts).postIdsForAttachment(id);
+        return a;
+    }
+
     @Test
-    void attachmentOfPrivatePostIs404AndOfPublicPostIs200() throws Exception {
+    void attachmentFollowsItsPostNotItsUploader() throws Exception {
         post(100L, "PRIVATE", null, null);
         post(101L, "PUBLIC", null, null);
-        var hidden = new com.social.app.persistence.entity.AttachmentEntity();
-        hidden.setOwnerId(100L);
-        var shown = new com.social.app.persistence.entity.AttachmentEntity();
-        shown.setOwnerId(101L);
-        when(attachments.getById(7L)).thenReturn(Optional.of(hidden));
-        when(attachments.getById(8L)).thenReturn(Optional.of(shown));
+        post(102L, "PUBLIC", "GROUP_FEED", 9L);
+        // uploader is member 2; viewer is member 1
+        attachment(7L, 2L, 100L);   // private post
+        attachment(8L, 2L, 101L);   // public post: non-uploader can read
+        attachment(9L, 2L, 102L);   // private group's post: non-member cannot read
+        attachment(10L, 2L);        // unattached: uploader only
         when(attachments.toDto(any())).thenReturn(mock(com.social.core.dto.AttachmentDto.class));
         mvc.perform(get("/api/attachments/7").principal(member(1L))).andExpect(status().isNotFound());
         mvc.perform(get("/api/attachments/8").principal(member(1L))).andExpect(status().isOk());
+        mvc.perform(get("/api/attachments/9").principal(member(1L))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/attachments/10").principal(member(1L))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/attachments/10").principal(member(2L))).andExpect(status().isOk());
+        mvc.perform(get("/api/attachments/7").principal(member(2L))).andExpect(status().isOk());
     }
 
     @Test
