@@ -66,6 +66,9 @@ public class MutationController {
         Long userId = getCurrentUserId();
         if (userId == null) throw new IllegalStateException("Not authenticated");
 
+        if (postService.getById(postId).filter(p -> postService.canView(userId, p)).isEmpty()) {
+            throw new IllegalArgumentException("Post not found");
+        }
         var request = new CreateCommentRequest(postId, parentCommentId, content, List.of());
         var entity = commentService.create(userId, request);
         return commentService.toDto(entity);
@@ -76,6 +79,9 @@ public class MutationController {
         Long userId = getCurrentUserId();
         if (userId == null) throw new IllegalStateException("Not authenticated");
 
+        if (!postService.canViewTarget(userId, targetId)) {
+            throw new IllegalArgumentException("Target not found");
+        }
         String targetType;
         try {
             ObjectType objectType = GlobalId.typeOf(targetId);

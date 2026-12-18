@@ -91,6 +91,18 @@ public class UserService {
         return userRepository.searchByUsernameOrDisplayName(query);
     }
 
+    /** Profile as seen by viewer: email only for the user themself and admins (SOCENT-6). */
+    public UserDto toDtoFor(UserEntity entity, Long viewerId) {
+        UserDto d = toDto(entity);
+        boolean showEmail = viewerId != null && (viewerId.equals(entity.getId())
+                || userRepository.findById(viewerId).map(UserEntity::isAdmin).orElse(false));
+        if (showEmail) return d;
+        return new UserDto(d.id(), d.username(), d.displayName(), null, d.avatarUrl(), d.coverUrl(), d.bio(),
+                d.visibility(), d.followerCount(), d.followingCount(), d.admin(), d.phone(), d.location(),
+                d.jobTitle(), d.department(), d.joinedCompanyAt(), d.managerId(), d.managerName(),
+                d.interests(), d.skills(), d.linkedinUrl(), d.timezone(), d.pronouns());
+    }
+
     public UserDto toDto(UserEntity entity) {
         long followerCount = followRepository.countByFollowedId(entity.getId());
         long followingCount = followRepository.countByFollowerId(entity.getId());

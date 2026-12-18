@@ -34,8 +34,9 @@ public class UserController {
 
     @GetMapping("/{id}")
     public ResponseEntity<UserDto> getUser(@PathVariable long id, Authentication auth) {
+        Long viewer = auth != null ? (Long) auth.getPrincipal() : null;
         var result = userService.getById(id)
-                .map(userService::toDto)
+                .map(u -> userService.toDtoFor(u, viewer))
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
 

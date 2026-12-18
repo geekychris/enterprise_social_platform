@@ -46,8 +46,9 @@ public class QueryController {
 
     @QueryMapping
     public UserDto user(@Argument long id) {
+        Long viewer = getCurrentUserId();
         return userService.getById(id)
-                .map(userService::toDto)
+                .map(u -> userService.toDtoFor(u, viewer))
                 .orElse(null);
     }
 
@@ -55,6 +56,7 @@ public class QueryController {
     public PostDto post(@Argument long id) {
         Long currentUserId = getCurrentUserId();
         return postService.getById(id)
+                .filter(p -> postService.canView(currentUserId, p))
                 .map(p -> postService.toDto(p, currentUserId))
                 .orElse(null);
     }
@@ -89,6 +91,7 @@ public class QueryController {
 
     @SchemaMapping(typeName = "Post", field = "comments")
     public List<CommentDto> postComments(PostDto post) {
+        if (!canViewPostId(post.id())) return List.of();
         return commentService.getForPost(post.id()).stream()
                 .map(commentService::toDto)
                 .toList();
@@ -96,6 +99,7 @@ public class QueryController {
 
     @SchemaMapping(typeName = "Post", field = "attachments")
     public List<AttachmentDto> postAttachments(PostDto post) {
+        if (!canViewPostId(post.id())) return List.of();
         return attachmentRepository.findByOwnerId(post.id()).stream()
                 .map(attachmentService::toDto)
                 .toList();
@@ -111,6 +115,11 @@ public class QueryController {
     @SchemaMapping(typeName = "Comment", field = "author")
     public UserSummaryDto commentAuthor(CommentDto comment) {
         return comment.author();
+    }
+
+    private boolean canViewPostId(long postId) {
+        Long viewer = getCurrentUserId();
+        return postService.getById(postId).filter(p -> postService.canView(viewer, p)).isPresent();
     }
 
     private Long getCurrentUserId() {

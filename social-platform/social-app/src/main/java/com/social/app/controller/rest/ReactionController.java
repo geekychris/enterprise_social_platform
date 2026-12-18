@@ -43,6 +43,10 @@ public class ReactionController {
         long targetId = rawTargetId instanceof Number n ? n.longValue() : Long.parseLong(rawTargetId.toString());
         String reactionType = (String) body.get("reactionType");
 
+        if (!postService.canViewTarget(userId, targetId)) {
+            return ResponseEntity.notFound().build();
+        }
+
         // Determine target type from GlobalId encoding
         String targetType;
         try {
