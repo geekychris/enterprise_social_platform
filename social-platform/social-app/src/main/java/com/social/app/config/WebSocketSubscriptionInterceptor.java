@@ -59,13 +59,13 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
             }
             Matcher m = CONVERSATION_TOPIC.matcher(destination);
             if (!m.matches()) {
-                throw new MessagingException("Subscription not permitted: " + destination);
+                throw new MessagingException("Subscription not permitted");
             }
             long conversationId;
             try {
                 conversationId = Long.parseLong(m.group(1));
             } catch (NumberFormatException e) {
-                throw new MessagingException("Subscription not permitted: " + destination);
+                throw new MessagingException("Subscription not permitted");
             }
             if (participantRepository.findByConversationIdAndUserId(conversationId, userId).isEmpty()) {
                 throw new MessagingException("Not a participant of conversation " + conversationId);
